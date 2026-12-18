@@ -111,16 +111,32 @@ export async function startWorkflow(options = {}) {
   const { runId = randomUUID(), storageDir, input = { task: 'run-maintenance' } } = options;
   const selected = fixtureInput(input);
   const store = new WorkflowPersistence(storageDir, runId, workflow);
-  store.createRun();
-  return execute(store, selected, options);
+  return store.withOwnership(() => execute(store, selected, options), { create: true });
+}
+
+function continueRun(options, checkpointNumber) {
+  const store = new WorkflowPersistence(options.storageDir, options.runId, workflow);
+  return store.withOwnership(() => {
+    // Discover the latest snapshot only after acquiring the writer lock.
+    const previous = store.loadCheckpoint(checkpointNumber);
+    const { phase, nextNodeIds } = previous.checkpoint;
+    if (phase === 'finished' || (phase !== 'failed' && !nextNodeIds.length)) {
+      throw new Error('Checkpoint has no remaining stages');
+    }
+    return execute(store, fixtureInput(previous.input), options, previous);
+  });
 }
 
 export async function resumeWorkflow(options = {}) {
-  const { storageDir, runId, checkpointNumber } = options;
-  const store = new WorkflowPersistence(storageDir, runId, workflow);
-  const previous = store.loadCheckpoint(checkpointNumber);
-  if (previous.checkpoint.phase !== 'failed' && !previous.checkpoint.nextNodeIds.length) {
-    throw new Error('Checkpoint has no remaining stages');
+  // Preserve Phase 2A's explicit numbered fixture replay; normal recovery never
+  // searches backwards for work when the latest checkpoint is terminal.
+  if (options.checkpointNumber !== undefined) return replayWorkflow(options);
+  return continueRun(options);
+}
+
+export async function replayWorkflow(options = {}) {
+  if (!Number.isSafeInteger(options.checkpointNumber) || options.checkpointNumber < 1) {
+    throw new Error('Invalid checkpoint number');
   }
-  return execute(store, fixtureInput(previous.input), options, previous);
+  return continueRun(options, options.checkpointNumber);
 }

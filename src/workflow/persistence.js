@@ -2,6 +2,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { DatabaseSync } from 'node:sqlite';
+
+export class RecoveryConflictError extends Error {
+  constructor(runId) {
+    super(`Workflow run ${runId} is already owned by another execution`);
+    this.name = 'RecoveryConflictError';
+    this.code = 'DAWNPR_RECOVERY_CONFLICT';
+  }
+}
 
 function checksum(record) {
   return createHash('sha256').update(JSON.stringify(record)).digest('hex');
@@ -46,9 +55,32 @@ export class WorkflowPersistence {
     this.lastNumber = 0;
   }
 
-  createRun() {
-    fs.mkdirSync(path.dirname(this.dir), { recursive: true });
-    fs.mkdirSync(this.dir, { mode: 0o700 }); // Exclusive: never reuse an existing run.
+  // Omega's durable claim is a separate queue record with heartbeat-based stale
+  // recovery. Here the checkpoint files are authoritative. Hold a SQLite writer
+  // lock for the entire execution instead: no lease expiry, PID probing or unlink.
+  // Keep this sidecar in place so every contender locks the same inode.
+  async withOwnership(action, { create = false } = {}) {
+    if (create) {
+      fs.mkdirSync(path.dirname(this.dir), { recursive: true });
+    } else if (!fs.lstatSync(this.dir, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new Error('Checkpoint run directory not found');
+    }
+    const db = new DatabaseSync(path.resolve(`${this.dir}.sqlite`));
+    try {
+      try {
+        db.exec('PRAGMA busy_timeout = 0; BEGIN IMMEDIATE');
+      } catch (error) {
+        // SQLITE_BUSY: fail immediately rather than queueing a second execution.
+        if (error.errcode === 5) throw new RecoveryConflictError(this.runId);
+        throw error;
+      }
+      if (create) fs.mkdirSync(this.dir, { mode: 0o700 });
+      return await action();
+    } finally {
+      // Closing rolls back only this connection's transaction. SIGKILL also
+      // closes the descriptor, releasing the OS lock without a stale owner.
+      db.close();
+    }
   }
 
   saveCheckpoint(checkpoint, { workflowId, workflowRunId, traceId }, input) {
