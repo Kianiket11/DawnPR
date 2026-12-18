@@ -65,6 +65,7 @@ export class WorkflowPersistence {
       // Unlike rename, publishing a hard link atomically fails if another writer won.
       fs.linkSync(temp, target);
       this.lastNumber = checkpointNumber;
+      return { checkpointNumber, filePath: target };
     } finally {
       fs.rmSync(temp, { force: true });
     }

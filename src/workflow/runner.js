@@ -75,12 +75,16 @@ const workflow = {
   ]
 };
 
-async function execute(store, input, { onEvent, drain }, previous) {
+async function execute(store, input, { onEvent, onCheckpointPublished, drain }, previous) {
   const events = [];
   const runner = new AgentWorkflowRunner({
     durability: 'sync', maxConcurrency: 1, journal: false,
     onCheckpoint(checkpoint, context) {
-      store.saveCheckpoint(checkpoint, context, input);
+      const published = store.saveCheckpoint(checkpoint, context, input);
+      return onCheckpointPublished?.({
+        ...published, ...context, phase: checkpoint.phase,
+        completedNodeIds: [...checkpoint.completedNodeIds], nextNodeIds: [...checkpoint.nextNodeIds]
+      });
     },
     async onEvent(event) {
       const { kind, timestamp, workflowId, workflowRunId, traceId, nodeId, superstep } = event;
