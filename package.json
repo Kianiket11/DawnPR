@@ -8,6 +8,7 @@
     "test": "node --test",
     "discover": "node scripts/discover.js",
     "plan": "node scripts/plan.js",
+    "repair": "node scripts/repair.js",
     "demo:crash": "node src/workflow/crash-demo.js",
     "coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info"
   },

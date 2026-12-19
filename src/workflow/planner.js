@@ -1,6 +1,14 @@
 import { isSourcePath, safeRepositoryPath } from '../workspace/policy.js';
 
-const rules = new Set(['javascript:S3923', 'javascript:S1764', 'javascript:S905', 'javascript:S2201', 'javascript:S1862']);
+const rules = new Map([
+  ['javascript:S3923', 'All branches perform the same action. Preserve condition evaluation and side effects.'],
+  ['javascript:S1764', 'A binary operator has identical operands. Do not guess a different operand.'],
+  ['javascript:S905', 'An expression has no effect. Preserve evaluation with observable side effects.'],
+  ['javascript:S2201', 'A side-effect-free return value is ignored. Do not invent new behavior.'],
+  ['javascript:S1862', 'A condition is repeated in a conditional chain. Preserve evaluation order and effects.']
+]);
+
+export const ruleDescription = rule => rules.get(rule);
 const severities = ['BLOCKER', 'CRITICAL', 'MAJOR', 'MINOR', 'INFO'];
 const compare = (a, b) => a < b ? -1 : Number(a > b);
 const excluded = /(?:^|[./_-])(?:generated|gen|dist|build|vendor|coverage|dependencies|config|docs?|__mocks__|fixtures?|min|bundle)(?:[./_-]|$)/i;

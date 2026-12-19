@@ -27,7 +27,7 @@ function requireValid(ok, message = 'Invalid planning discovery') {
   if (!ok) throw new Error(message);
 }
 
-function targetInput({ repository, projectKey, branch, baselineCommit, env = process.env }) {
+export function targetInput({ repository, projectKey, branch, baselineCommit, env = process.env }) {
   requireValid(isDeepStrictEqual({ repository, projectKey, branch }, trusted)
     && typeof baselineCommit === 'string' && /^[a-f0-9]{40}$/.test(baselineCommit), 'Invalid planning target');
   // Planning needs repair limits, not execution credentials or a change to live-mode validation.
@@ -95,12 +95,29 @@ function validateRecovery(record, target) {
   return state.nodes.discover.content;
 }
 
-function ensureSeparateStorage(repo, storageDir) {
+export function ensureSeparateStorage(repo, storageDir) {
   let parent = resolve(storageDir);
   requireValid(parent !== repo && !parent.startsWith(`${repo}${sep}`), 'Unsafe checkpoint location');
   while (!fs.existsSync(parent)) parent = dirname(parent);
   const real = fs.realpathSync(parent);
   requireValid(real !== repo && !real.startsWith(`${repo}${sep}`), 'Unsafe checkpoint location');
+}
+
+function planDiscovery(repo, target, discovery) {
+  validateDiscovery(discovery, target);
+  verifyLocalBaseline(repo, target);
+  const paths = new Set(discovery.findings.map(item => item.filePath).filter(candidatePath));
+  const lines = committedLineCounts(repo, target.baselineCommit, paths);
+  verifyLocalBaseline(repo, target);
+  return createRepairPlan(target, discovery, lines);
+}
+
+// Repair always reconstructs its own authorization, never from a caller-supplied plan.
+export async function discoverRepairPlan(repo, target, options) {
+  requireValid(isDeepStrictEqual(targetInput(options), target), 'Planning target changed');
+  verifyLocalBaseline(repo, target);
+  const discovery = await providers(target, options).discover();
+  return planDiscovery(repo, target, discovery);
 }
 
 async function execute(store, repo, target, options, previous) {
@@ -150,13 +167,7 @@ async function execute(store, repo, target, options, previous) {
   register('discover', 'Verify the baseline and discover unresolved findings', remote.discover);
   // Omega adds a per-invocation callId to the registered tool arguments.
   register('plan', 'Select one eligible finding without performing repairs', ({ analysis, findings, qualityGate }) => {
-    const discovery = { analysis, findings, qualityGate };
-    validateDiscovery(discovery, target);
-    verifyLocalBaseline(repo, target);
-    const paths = new Set(discovery.findings.map(item => item.filePath).filter(candidatePath));
-    const lines = committedLineCounts(repo, target.baselineCommit, paths);
-    verifyLocalBaseline(repo, target);
-    return createRepairPlan(target, discovery, lines);
+    return planDiscovery(repo, target, { analysis, findings, qualityGate });
   });
   const result = previous
     ? await runner.resume(workflow, { input: target, drain }, { checkpoint: previous.checkpoint, runId: previous.workflowRunId })

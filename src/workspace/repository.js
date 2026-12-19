@@ -66,6 +66,14 @@ function stateFor(workspace) {
   return state;
 }
 
+/** Read only from the trusted pre-edit snapshot, not an editable filesystem path. */
+export function baselineSource(workspace, path) {
+  const state = stateFor(workspace);
+  const data = state.files?.get(path)?.data;
+  check(data && isUtf8(data) && !data.includes(0), 'INVALID_SOURCE');
+  return data.toString();
+}
+
 /** Only registered handles can select a deletion target. Retain a tombstone for retries. */
 export function cleanupRepairWorkspace(workspace) {
   const state = stateFor(workspace);
