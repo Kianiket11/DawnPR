@@ -15,10 +15,10 @@ function check(ok, code = 'INSPECTION_FAILED') {
 }
 
 // No inherited Git configuration, credentials, alternate object stores or helper programs.
-function git(cwd, args, { diff = false, input } = {}) {
+function git(cwd, args, { diff = false, input, localOnly = false } = {}) {
   const env = {
     PATH: '/usr/bin:/bin:/usr/local/bin', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1', GIT_ALLOW_PROTOCOL: 'file',
+    GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1', GIT_ALLOW_PROTOCOL: localOnly ? '' : 'file',
     GIT_TERMINAL_PROMPT: '0', GIT_NO_REPLACE_OBJECTS: '1', GIT_OPTIONAL_LOCKS: '0'
   };
   try {
@@ -78,6 +78,37 @@ export function cleanupRepairWorkspace(workspace) {
 function records(bytes) {
   check(isUtf8(bytes) && (!bytes.length || bytes.at(-1) === 0));
   return bytes.toString().split('\0').slice(0, -1);
+}
+
+// Planning reads committed objects only. Disallow even file transports for lazy fetches.
+export function verifyLocalBaseline(repo, { repository, baselineCommit }) {
+  const read = (...args) => git(repo, args, { localOnly: true }).toString();
+  check(read('rev-parse', '--show-toplevel') === `${repo}\n`
+    && read('rev-parse', '--verify', 'HEAD^{commit}') === `${baselineCommit}\n`, 'LOCAL_BASELINE');
+  const origin = read('config', '--local', '--no-includes', '-z', '--get-all', 'remote.origin.url');
+  const origins = [`https://github.com/${repository}`, `git@github.com:${repository}`, `ssh://git@github.com/${repository}`];
+  check(origins.some(url => origin === `${url}\0` || origin === `${url}.git\0`), 'LOCAL_IDENTITY');
+}
+
+export function committedLineCounts(repo, baselineCommit, paths) {
+  const counts = new Map();
+  const read = (...args) => git(repo, args, { localOnly: true });
+  let remaining = 32 * MiB;
+  for (const row of records(read('ls-tree', '-rz', '--full-tree', baselineCommit, '--', 'src'))) {
+    const match = /^(100644|100755) blob ([a-f0-9]{40})\t(.+)$/s.exec(row);
+    if (!match || !paths.has(match[3])) continue;
+    check(counts.size < 512, 'INSPECTION_LIMIT');
+    const data = read('cat-file', 'blob', match[2]);
+    remaining -= data.length;
+    check(remaining >= 0, 'INSPECTION_LIMIT');
+    let lines = 0;
+    if (isUtf8(data) && !data.includes(0)) {
+      for (const byte of data) if (byte === 10) lines++;
+      if (data.length && data.at(-1) !== 10) lines++;
+    }
+    counts.set(match[3], lines);
+  }
+  return counts;
 }
 
 function tree(repo, sha) {

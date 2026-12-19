@@ -282,6 +282,17 @@ test('refuses excess inspection bytes, oversized patches and nested repositories
   rejected(inspect(), 'SUBMODULE');
 });
 
+test('workspace policy excludes tracked test paths even when explicitly allowlisted', () => {
+  const blocked = ['src/__specs__/a.js', 'src/test-helpers.js', 'src/app.test.unit.js',
+    'src/Test/a.js', 'src/tests/a.js', 'src/SPEC/a.js', 'src/app.__Specs__.js', 'src/lib-TESTS-utils.js'];
+  const allowed = ['src/contest.js', 'src/latest.js', 'src/inspector.js', 'src/app.js'];
+  function decision(path) {
+    return validateRepairChanges([{ path, kind: 'modified', added: 1, deleted: 1 }], { ...policy, allowedPaths: [path] });
+  }
+  assert.deepEqual(blocked.filter(path => !decision(path).reasons.includes('UNAUTHORIZED_FILE')), []);
+  assert.deepEqual(allowed.filter(path => decision(path).approved), allowed);
+});
+
 test('policy disallows traversal, hidden paths, non-source files, non-modifications and invalid counts', () => {
   const change = { path: a, kind: 'modified', added: 1, deleted: 1 };
   const reasons = (fields, overrides) => validateRepairChanges([{ ...change, ...fields }], { ...policy, ...overrides }).reasons;

@@ -9,10 +9,16 @@ export function safeRepositoryPath(path) {
       && !/^(?:\.git|git~1)$/i.test(part) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part));
 }
 
-function source(path) {
-  return path.startsWith('src/') && path.endsWith('.js')
-    && !path.split('/').some(part => part.startsWith('.') || /^(?:__tests__|tests?|specs?|docs?|node_modules)$/i.test(part))
-    && !/(?:^|[./_-])(?:tests?|spec|package|manifest|lock|config)\.js$/i.test(path);
+const excludedDirectories = new Set(['test', 'tests', 'spec', 'specs', '__tests__', '__specs__', 'doc', 'docs', 'node_modules']);
+
+export function isSourcePath(path) {
+  if (!path.startsWith('src/') || !path.endsWith('.js')) return false;
+  const directories = path.split('/');
+  const filename = directories.pop();
+  return !directories.some(part => part.startsWith('.') || excludedDirectories.has(part.toLowerCase()))
+    && !filename.startsWith('.')
+    && !filename.split(/[^\p{L}\p{N}]+/u).some(token => /^(?:tests?|specs?)$/i.test(token))
+    && !/(?:^|[._-])(?:package|manifest|lock|config)\.js$/i.test(filename);
 }
 
 /** Validate normalized per-path observations, not Git output or a proposed patch. */
@@ -28,7 +34,7 @@ export function validateRepairChanges(changes, policy = {}) {
   for (const change of changes) {
     const { path, kind, added, deleted } = change;
     if (!safeRepositoryPath(path)) reasons.add('UNSAFE_PATH');
-    else if (!source(path) || !allowed.has(path)) reasons.add('UNAUTHORIZED_FILE');
+    else if (!isSourcePath(path) || !allowed.has(path)) reasons.add('UNAUTHORIZED_FILE');
     if (files.has(path)) reasons.add('INVALID_CHANGE');
     files.add(path);
     if (kind !== 'modified') reasons.add('NOT_MODIFICATION');
