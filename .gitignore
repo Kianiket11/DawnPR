@@ -3,7 +3,16 @@ coverage/
 .env
 .env.*
 !.env.example
-runs/
 .state/
 .DS_Store
 *.log
+
+# Keep checkpoints, lock files and private run output local.
+runs/
+!/runs/
+/runs/*
+!/runs/evidence/
+/runs/evidence/*
+!/runs/evidence/night-shift.log
+!/runs/evidence/morning-report.md
+!/runs/evidence/execution-summary.json
