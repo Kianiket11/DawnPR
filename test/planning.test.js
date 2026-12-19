@@ -131,6 +131,18 @@ function plan(findings) {
   }, new Map([['src/a.js', 10], ['src/B.js', 12]]));
 }
 
+test('planner excludes tracked test paths but accepts source names containing partial matches', () => {
+  const blocked = ['src/__specs__/a.js', 'src/test-helpers.js', 'src/app.test.unit.js',
+    'src/__TeStS__/a.js', 'src/lib/SpEcS/a.js', 'src/app_Spec_helpers.js', 'src/lib.tests.unit.js'];
+  const allowed = ['src/contest.js', 'src/latest.js', 'src/inspector.js', 'src/app.js'];
+  function eligible(filePath) {
+    const result = createRepairPlan(target, { findings: [{ ...finding, filePath }] }, new Map([[filePath, 2]]));
+    return result.selectedFinding !== null;
+  }
+  assert.deepEqual(blocked.filter(eligible), []);
+  assert.deepEqual(allowed.filter(eligible), allowed);
+});
+
 test('pure ranking is stable across permutations: severity, code-unit path, numeric line and key', () => {
   const high = { ...finding, filePath: 'src/B.js', severity: 'CRITICAL' };
   const findings = [finding, { ...high, issueKey: 'Y', line: 10 }, { ...high, issueKey: 'X', filePath: 'src/a.js' },
