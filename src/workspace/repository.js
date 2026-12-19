@@ -8,15 +8,14 @@ import { safeRepositoryPath, validateRepairChanges } from './policy.js';
 
 const MiB = 1024 * 1024;
 const owned = new Map();
-const indexChecksum = data => createHash('sha1').update(data).digest('hex');
-const blobId = data => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
+const comparePaths = (left, right) => left < right ? -1 : Number(left > right);
 
 function check(ok, code = 'INSPECTION_FAILED') {
   if (!ok) throw Object.assign(new Error(`Repair workspace: ${code}`), { code });
 }
 
 // No inherited Git configuration, credentials, alternate object stores or helper programs.
-function git(cwd, args, diff = false) {
+function git(cwd, args, { diff = false, input } = {}) {
   const env = {
     PATH: '/usr/bin:/bin:/usr/local/bin', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1', GIT_ALLOW_PROTOCOL: 'file',
@@ -25,12 +24,29 @@ function git(cwd, args, diff = false) {
   try {
     return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
       '-c', 'submodule.recurse=false', ...args], {
-      cwd, env, timeout: 15000, killSignal: 'SIGKILL', maxBuffer: 2 * MiB, stdio: ['ignore', 'pipe', 'pipe']
+      cwd, env, input, timeout: 15000, killSignal: 'SIGKILL', maxBuffer: 2 * MiB,
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe']
     });
   } catch (error) {
     if (diff && error.status === 1 && !error.signal && !error.code && !error.stderr.length) return error.stdout;
     check(false, 'GIT_FAILED');
   }
+}
+
+function withScratch(root, action) {
+  const scratch = fs.mkdtempSync(join(root, 'review-'));
+  try {
+    git(scratch, ['init', '--quiet', '--template=', '--object-format=sha1']);
+    return action(scratch);
+  } finally {
+    fs.rmSync(scratch, { recursive: true });
+  }
+}
+
+function blobId(scratch, data) {
+  const oid = git(scratch, ['hash-object', '--stdin', '--no-filters'], { input: data });
+  check(/^[a-f0-9]{40}\n$/.test(oid.toString()));
+  return oid.toString('ascii', 0, 40);
 }
 
 function identity(path) {
@@ -99,11 +115,13 @@ export function createRepairWorkspace({ sourcePath, baselineCommit }) {
     fs.mkdirSync(join(workspacePath, '.git/hooks'), { recursive: true });
     const { files, metadata, directoryModes } = snapshot(workspacePath);
     check(files.size === entries.size && metadata.get('HEAD')?.data.toString() === `${baselineCommit}\n`, 'DIRTY_BASELINE');
-    for (const [path, file] of files) {
-      const entry = entries.get(path);
-      check(entry && file.data && blobId(file.data) === entry.oid
-        && Boolean(file.mode & 0o100) === (entry.mode === '100755'), 'DIRTY_BASELINE');
-    }
+    withScratch(root, scratch => {
+      for (const [path, file] of files) {
+        const entry = entries.get(path);
+        check(entry && file.data && blobId(scratch, file.data) === entry.oid
+          && Boolean(file.mode & 0o100) === (entry.mode === '100755'), 'DIRTY_BASELINE');
+      }
+    });
     const info = Object.freeze({ workspaceId: randomUUID(), workspacePath, baselineCommit,
       createdAt: new Date().toISOString() });
     const checkoutId = identity(workspacePath);
@@ -194,13 +212,20 @@ function verifyMetadata(original, current) {
   return reasons;
 }
 
+// Traditional Git indexes end in a raw SHA-1 checksum of all preceding bytes,
+// not a blob ID. This verifies format integrity, not authenticity: the trusted
+// manifest and file snapshots, never this checksum, authorize changes.
+function indexChecksum(data) {
+  return createHash('sha1').update(data).digest();
+}
+
 // Read only v2 index entries (fixed header, NUL path, eight-byte padding).
 // Never hand the editable .git directory, config or index to a Git process.
 function stagedEntries(index) {
   const entries = new Map();
   const end = index.length - 20;
   check(end >= 12 && index.toString('hex', 0, 8) === '4449524300000002'
-    && indexChecksum(index.subarray(0, end)) === index.toString('hex', end), 'INVALID_INDEX');
+    && indexChecksum(index.subarray(0, end)).equals(index.subarray(end)), 'INVALID_INDEX');
   const count = index.readUInt32BE(8);
   let offset = 12;
   for (let i = 0; i < count; i++) {
@@ -235,7 +260,7 @@ function compareFiles(scratch, path, before, after, gitMode) {
     fs.chmodSync(target, gitMode === '100755' ? 0o700 : 0o600);
   }
   const bytes = git(scratch, ['diff', '--no-index', '--no-prefix', '--no-ext-diff', '--no-textconv',
-    '--no-color', '--no-renames', '--', left, right], true);
+    '--no-color', '--no-renames', '--', left, right], { diff: true });
   check(isUtf8(bytes) && bytes.length <= MiB, 'PATCH_LIMIT');
   const patch = bytes.toString();
   const hunk = patch.indexOf('\n@@ ');
@@ -252,7 +277,7 @@ function inspect(state, policy, scratch) {
   const changes = [];
   let patch = '';
   const paths = new Set([...state.files.keys(), ...files.keys(), ...index.keys()]);
-  for (const path of [...paths].sort()) {
+  for (const path of [...paths].sort(comparePaths)) {
     const before = state.files.get(path);
     const after = files.get(path);
     const base = state.entries.get(path);
@@ -267,8 +292,11 @@ function inspect(state, policy, scratch) {
     }
     if (before && after?.data) {
       // A partially staged third version cannot be represented by a single reviewed patch.
-      if (stage && stage.oid !== base.oid && stage.oid !== blobId(after.data)) reasons.add('STAGED_MISMATCH');
-      if (before.data.equals(after.data)) {
+      const unchanged = before.data.equals(after.data);
+      if (stage && stage.oid !== base.oid && (unchanged || stage.oid !== blobId(scratch, after.data))) {
+        reasons.add('STAGED_MISMATCH');
+      }
+      if (unchanged) {
         if (change.kind === 'modified' && !change.modeChanged) continue;
       } else if ([before.data, after.data].some(data => !isUtf8(data) || /[\x00-\x08\x0e-\x1f\x7f]/.test(data.toString()))) {
         change.binary = true;
@@ -292,16 +320,12 @@ function inspect(state, policy, scratch) {
 export function inspectWorkspaceChanges({ workspace, policy }) {
   const state = stateFor(workspace);
   check(!state.removed, 'NOT_OWNED');
-  const scratch = fs.mkdtempSync(join(state.root, 'review-'));
   try {
-    git(scratch, ['init', '--quiet', '--template=']);
-    return inspect(state, policy, scratch);
+    return withScratch(state.root, scratch => inspect(state, policy, scratch));
   } catch (error) {
     const known = ['INVALID_INDEX', 'SUBMODULE', 'INSPECTION_LIMIT', 'PATCH_LIMIT', 'DIRECTORY_MODE_CHANGE'];
     const code = known.includes(error.code) ? error.code : 'INSPECTION_FAILED';
     return { approved: false, reasons: [code], changedFiles: 0, addedLines: 0,
       deletedLines: 0, totalChangedLines: 0, changes: [], patch: null };
-  } finally {
-    fs.rmSync(scratch, { recursive: true });
   }
 }

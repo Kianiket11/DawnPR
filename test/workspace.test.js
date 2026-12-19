@@ -148,6 +148,58 @@ test('staged and unstaged repairs share limits; a divergent staged version fails
   rejected(inspect(), 'STAGED_MISMATCH');
 });
 
+test('checksum-only corruption of a valid staged index is rejected without changing its entries', t => {
+  const { root, inspect } = fixture(t);
+  write(root, a);
+  git(root, 'add', a);
+  const index = join(root, '.git/index');
+  const valid = fs.readFileSync(index);
+  assert.equal(inspect().approved, true);
+  for (const offset of [valid.length - 20, valid.length - 1]) {
+    const corrupt = Buffer.from(valid);
+    corrupt[offset] ^= 1;
+    fs.writeFileSync(index, corrupt);
+    rejected(inspect(), 'INVALID_INDEX');
+  }
+  fs.writeFileSync(index, valid);
+  assert.equal(inspect().approved, true);
+});
+
+test('raw Git blob IDs match staged bytes including empty, UTF-8 and long input, but not a third version', t => {
+  const { root, inspect } = fixture(t);
+  for (const data of ['', 'export default "雪";', `// ${'x'.repeat(128 * 1024)}\n`]) {
+    write(root, a, data);
+    git(root, 'add', a);
+    const oid = git(root, 'hash-object', '--no-filters', '--', a);
+    assert.equal(git(root, 'rev-parse', `:${a}`), oid);
+    const result = inspect();
+    assert.deepEqual(result.reasons, []);
+    assert.equal(result.approved, true);
+    assert.ok(result.patch.includes(`..${oid.slice(0, 7)}`));
+    write(root, a, `${data}\n`);
+    rejected(inspect(), 'STAGED_MISMATCH');
+  }
+});
+
+test('changes and patch sections use deterministic UTF-16 order, not locale or Git byte order', t => {
+  const { sourcePath } = source(t);
+  const paths = ['src/Z.js', a, 'src/🚀.js', 'src/\ue000.js'];
+  for (const path of [...paths].reverse()) write(sourcePath, path, 'export default null;\n');
+  git(sourcePath, 'add', 'src');
+  git(sourcePath, 'commit', '-qm', 'mixed path order');
+  const workspace = createRepairWorkspace({ sourcePath, baselineCommit: git(sourcePath, 'rev-parse', 'HEAD') });
+  t.after(() => cleanupRepairWorkspace(workspace));
+  for (const path of [...paths].reverse()) write(workspace.workspacePath, path, `export default ${paths.indexOf(path)};\n`);
+  const inspect = () => inspectWorkspaceChanges({ workspace, policy: {
+    ...policy, allowedPaths: paths, maxChangedFiles: paths.length
+  } });
+  const result = inspect();
+  assert.equal(result.approved, true);
+  assert.deepEqual(result.changes.map(change => change.path), paths);
+  assert.deepEqual(result.patch.match(/^\+export default \d+;/gm), paths.map((_, i) => `+export default ${i};`));
+  assert.deepEqual(inspect(), result);
+});
+
 test('unauthorized source, regression tests, manifests and CI are rejected even alongside a valid fix', t => {
   const { root, inspect } = fixture(t);
   write(root, a);
