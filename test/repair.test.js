@@ -191,8 +191,12 @@ test('actual filesystem inspection rejects unauthorized, excessive, empty, metad
 });
 
 test('adapter failures, timeouts, cancellation, missing binary and ambiguous results never publish changes', async t => {
-  const { options } = fixture(t);
-  for (const reason of ['timeout', 'cancelled', 'not_found', 'provider_failure', 'thrown', 'malformed']) {
+  const { options } = retainedWorkspaceFixture(t);
+  for (const reason of [
+    'timeout', 'cancelled', 'not_found', 'provider_failure',
+    'thrown', 'malformed', 'null', 'undefined',
+    'malformed_failure', 'malformed_cancelled'
+  ]) {
     const controller = new AbortController();
     let calls = 0, path;
     const result = await startRepair({ ...options, runId: reason, signal: controller.signal, tirionTimeout: 7,
@@ -203,20 +207,36 @@ test('adapter failures, timeouts, cancellation, missing binary and ambiguous res
         if (reason !== 'not_found') edit(workspace);
         if (reason === 'thrown') throw new Error('private-diagnostic');
         if (reason === 'malformed') return { success: true };
+        if (reason === 'null') return null;
+        if (reason === 'undefined') return undefined;
+        // Recognized reason but missing durationMs and workspaceMayHaveChanged: must stay ambiguous.
+        if (reason === 'malformed_failure') return { success: false, reason: 'timeout' };
+        if (reason === 'malformed_cancelled') {
+          controller.abort('private-reason');
+          return null;
+        }
         if (reason === 'cancelled') {
           controller.abort('private-reason');
           return success;
         }
         return { success: false, reason, workspaceMayHaveChanged: reason !== 'not_found', durationMs: 15 };
       } });
-    const ambiguous = ['thrown', 'malformed'].includes(reason);
+    const ambiguous = [
+      'thrown', 'malformed', 'null', 'undefined',
+      'malformed_failure', 'malformed_cancelled'
+    ].includes(reason);
     assert.equal(calls, 1);
     assert.equal(result.status, ambiguous ? 'reconciliation_required' : 'failed');
     assert.equal(result.execution.classification, ambiguous ? 'ambiguous' : reason);
-    assert.equal(result.policy.changedFiles, reason === 'not_found' ? 0 : 1);
+    if (ambiguous) {
+      assert.equal(result.policy, null);
+      assert.equal(result.cleanup, 'deferred');
+    } else {
+      assert.equal(result.policy.changedFiles, reason === 'not_found' ? 0 : 1);
+    }
     assert.equal(result.artifact, null);
     assert.equal(fs.existsSync(join(options.storageDir, reason, 'candidate.patch')), false);
-    assert.equal(fs.existsSync(path), false);
+    assert.equal(fs.existsSync(path), ambiguous);
     assert.doesNotMatch(JSON.stringify(result), /private-/);
   }
 });
@@ -307,14 +327,56 @@ test('artifact publication never overwrites another file and missing evidence fa
   assert.equal((await recoverRepair(second)).status, 'reconciliation_required');
 });
 
-test('refuses cleanup on damaged ownership and defers it if process termination is unconfirmed', async t => {
-  const { options } = fixture(t);
+function retainedWorkspaceFixture(t) {
+  const setup = fixture(t);
+  const { options } = setup;
   const previous = process.env.TMPDIR;
   process.env.TMPDIR = join(options.repo, '..');
   t.after(() => {
     if (previous === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previous;
   });
+  return setup;
+}
+
+test('thrown executor after editing leaves termination uncertain and skips inspection and cleanup', async t => {
+  const { options, dir, checkpoints, invocations } = retainedWorkspaceFixture(t);
+  const result = await startRepair({ ...options, tirion: async input => {
+    await options.tirion(input);
+    throw new Error('private-diagnostic');
+  } });
+  assert.equal(result.cleanup, 'deferred');
+  assert.equal(result.status, 'reconciliation_required');
+  assert.equal(result.execution.classification, 'ambiguous');
+  assert.equal(result.policy, null);
+  assert.equal(checkpoints().at(-1).checkpoint.state.nodes.inspect.content.skipped, true);
+  assert.equal(fs.readFileSync(join(invocations[0].workspace, file), 'utf8'), changed);
+  assert.equal(result.artifact, null);
+  assert.equal(fs.existsSync(join(dir, 'candidate.patch')), false);
+  assert.doesNotMatch(JSON.stringify(checkpoints()), /private-diagnostic/);
+  assert.deepEqual(await recoverRepair(options), result);
+  assert.equal(invocations.length, 1);
+});
+
+test('cleanup failure after policy approval prevents candidate publication and recovery', async t => {
+  const { options, dir, invocations } = retainedWorkspaceFixture(t);
+  const remove = fs.rmSync;
+  t.mock.method(fs, 'rmSync', (path, flags) => {
+    if (join(path, 'checkout') === invocations[0]?.workspace) throw new Error('cleanup denied');
+    return remove(path, flags);
+  });
+  const result = await startRepair(options);
+  assert.equal(result.policy.approved, true);
+  assert.equal(result.cleanup, 'failed');
+  assert.equal(fs.existsSync(join(dir, 'candidate.patch')), false);
+  assert.equal(result.status, 'reconciliation_required');
+  assert.equal(result.artifact, null);
+  assert.deepEqual(await recoverRepair(options), result);
+  assert.equal(invocations.length, 1);
+});
+
+test('refuses cleanup on damaged ownership and defers it if process termination is unconfirmed', async t => {
+  const { options } = retainedWorkspaceFixture(t);
   for (const cleanup of ['failed', 'deferred']) {
     let path;
     const result = await startRepair({ ...options, runId: cleanup, tirion: async ({ workspace }) => {

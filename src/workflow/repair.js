@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { AgentWorkflowRunner } from '@future-agi/omega-core';
 import { normalizeTirionUsage, runTirion } from '../adapters/tirion.js';
-import { baselineSource, cleanupRepairWorkspace, createRepairWorkspace,
-  inspectWorkspaceChanges, verifyLocalBaseline } from '../workspace/repository.js';
+import {
+  baselineSource, cleanupRepairWorkspace, createRepairWorkspace,
+  inspectWorkspaceChanges, verifyLocalBaseline
+} from '../workspace/repository.js';
 import { discoverRepairPlan, ensureSeparateStorage, targetInput } from './planning.js';
 import { buildRepairPrompt, sensitive } from './repair-prompt.js';
 import { WorkflowPersistence } from './persistence.js';
@@ -13,9 +15,11 @@ const stages = ['plan', 'intent', 'execute', 'inspect', 'publish'];
 const workflow = {
   id: 'dawnpr-candidate-repair', version: '1.0.0', name: 'DawnPR candidate repair',
   entryNodeIds: ['plan'], outputNodeId: 'publish',
-  nodes: stages.map((tool, index) => ({ id: tool, kind: 'tool', config: {
-    tool, inputFrom: index ? `nodes.${stages[index - 1]}.content` : 'input'
-  } })),
+  nodes: stages.map((tool, index) => ({
+    id: tool, kind: 'tool', config: {
+      tool, inputFrom: index ? `nodes.${stages[index - 1]}.content` : 'input'
+    }
+  })),
   edges: stages.slice(1).map((target, index) => ({ id: `to-${target}`, source: stages[index], target, kind: 'next' }))
 };
 
@@ -27,10 +31,19 @@ function executionSummary(result, signal) {
   const durationMs = Number.isSafeInteger(result?.durationMs) && result.durationMs >= 0 ? result.durationMs : null;
   const usage = normalizeTirionUsage(result?.usage);
   let classification = 'ambiguous';
-  if (result?.success === false && failures.has(result.reason)) classification = result.reason;
+  if (
+    result?.success === false &&
+    failures.has(result.reason) &&
+    durationMs !== null &&
+    typeof result.workspaceMayHaveChanged === 'boolean'
+  ) {
+    classification = result.reason;
+  }
   if (result?.success === true && result.exitClassification === 'success' && result.exitCode === 0
     && !result.reason && durationMs !== null) classification = 'success';
-  if (signal?.aborted) classification = 'cancelled';
+  if (signal?.aborted && classification !== 'ambiguous') {
+    classification = 'cancelled';
+  }
   if (result?.terminationUnconfirmed) classification = 'ambiguous';
   return { classification, durationMs, usage };
 }
@@ -46,14 +59,18 @@ function policySummary(workspace, plan, secrets) {
     }
     return { decision, patch };
   } catch {
-    return { decision: { approved: false, reasons: ['INSPECTION_FAILED'], changedFiles: 0,
-      addedLines: 0, deletedLines: 0, totalChangedLines: 0 } };
+    return {
+      decision: {
+        approved: false, reasons: ['INSPECTION_FAILED'], changedFiles: 0,
+        addedLines: 0, deletedLines: 0, totalChangedLines: 0
+      }
+    };
   }
 }
 
-function outcomeStatus(execution, policy) {
+function outcomeStatus(execution, policy, cleanup) {
   if (!execution) return 'no_eligible_findings';
-  if (execution.classification === 'ambiguous') return 'reconciliation_required';
+  if (cleanup !== 'completed' || execution.classification === 'ambiguous') return 'reconciliation_required';
   if (execution.classification !== 'success') return 'failed';
   return policy?.approved ? 'candidate' : 'rejected';
 }
@@ -62,7 +79,7 @@ function session(store, repo, input, options) {
   const { target, attemptId } = input;
   const { signal, tirionTimeout = 120, tirion = runTirion } = options;
   const secrets = [options.sonarToken, options.githubToken, options.env?.SONARQUBE_TOKEN, options.env?.GITHUB_TOKEN,
-    process.env.SONARQUBE_TOKEN, process.env.GITHUB_TOKEN].filter(Boolean);
+  process.env.SONARQUBE_TOKEN, process.env.GITHUB_TOKEN].filter(Boolean);
   let plan, workspace, intentSaved = false, invoked = false, unconfirmed = false;
   let execution = null, policy = null, patch = null, cleanup = 'not_required';
 
@@ -107,11 +124,12 @@ function session(store, repo, input, options) {
       unconfirmed = true;
       try {
         const result = await tirion({ workspace: workspace.workspacePath, prompt, timeout: tirionTimeout, signal });
-        unconfirmed = Boolean(result?.terminationUnconfirmed);
         execution = executionSummary(result, signal);
+        unconfirmed = execution.classification === 'ambiguous';
       } catch {
-        unconfirmed = false;
-        execution = executionSummary(null, signal);
+        // An exception does not confirm the external process has stopped.
+        unconfirmed = true;
+        execution = executionSummary({ terminationUnconfirmed: true }, signal);
       }
       return execution;
     },
@@ -124,16 +142,20 @@ function session(store, repo, input, options) {
       return policy;
     },
     publish() {
-      const status = outcomeStatus(execution, policy);
-      const artifact = status === 'candidate' ? store.saveCandidate(patch) : null;
       close();
-      return { schemaVersion: 1, runId: store.runId, attemptId, ...target, analysis: plan.analysis,
+      const status = outcomeStatus(execution, policy, cleanup);
+      const artifact = status === 'candidate' ? store.saveCandidate(patch) : null;
+      return {
+        schemaVersion: 1, runId: store.runId, attemptId, ...target, analysis: plan.analysis,
         selectedFinding: plan.selectedFinding, allowedPaths: plan.allowedPaths, status, execution, policy,
-        artifact, cleanup, verification: 'pending' };
+        artifact, cleanup, verification: 'pending'
+      };
     }
   };
-  return { actions, close, protect, intentPublished() { intentSaved = true; },
-    state: () => ({ cleanup, invoked }) };
+  return {
+    actions, close, protect, intentPublished() { intentSaved = true; },
+    state: () => ({ cleanup, invoked })
+  };
 }
 
 function reconciliation(runId, checkpointNumber, cleanup = 'unknown') {
@@ -143,7 +165,8 @@ function reconciliation(runId, checkpointNumber, cleanup = 'unknown') {
 async function run(store, repo, input, options) {
   const attempt = session(store, repo, input, options);
   attempt.protect(input);
-  const runner = new AgentWorkflowRunner({ durability: 'sync', maxConcurrency: 1, journal: false,
+  const runner = new AgentWorkflowRunner({
+    durability: 'sync', maxConcurrency: 1, journal: false,
     onCheckpoint(checkpoint, context) {
       store.saveCheckpoint(attempt.protect(checkpoint), context, input);
       if (checkpoint.completedNodeIds.includes('intent') && checkpoint.nextNodeIds.includes('execute')) {
@@ -152,7 +175,8 @@ async function run(store, repo, input, options) {
     }
   });
   for (const name of stages) {
-    runner.runtime.tools.register({ name, description: `Candidate repair: ${name}`, inputSchema: { type: 'object' },
+    runner.runtime.tools.register({
+      name, description: `Candidate repair: ${name}`, inputSchema: { type: 'object' },
       annotations: { readOnly: name === 'plan' || name === 'inspect' },
       async execute() {
         try {
@@ -229,7 +253,7 @@ export async function recoverRepair({ storageDir = 'runs', runId }) {
         || !isDeepStrictEqual(outcome.allowedPaths, plan.allowedPaths)
         || !isDeepStrictEqual(outcome.analysis, plan.analysis)
         || Object.entries(input.target).some(([key, value]) => outcome[key] !== value || plan[key] !== value)
-        || outcome.status !== outcomeStatus(outcome.execution, outcome.policy)) return incomplete();
+        || outcome.status !== outcomeStatus(outcome.execution, outcome.policy, outcome.cleanup)) return incomplete();
       const valid = outcome.status === 'candidate' ? validCandidate(store, nodes, outcome) : outcome.artifact === null;
       if (!valid) return incomplete();
       return { ...outcome, checkpointNumber: store.lastNumber };
