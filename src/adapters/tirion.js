@@ -80,6 +80,15 @@ function normalize(bytes, code, signal) {
   }
   // Only legacy results omit turn. Never fill gaps with session totals.
   const source = data.usage?.turn === undefined ? data.usage : data.usage.turn;
+  const usage = normalizeTirionUsage(source);
+  return {
+    success: true, sessionId, effectiveModel: data.effective_model, provider: data.provider,
+    finalResponse: data.final_text, tools: Object.fromEntries(stats.map(key => [key, tools[key]])),
+    modelSteps: data.model_steps, usage, exitCode: code, exitClassification: classification
+  };
+}
+
+export function normalizeTirionUsage(source) {
   const usage = {};
   if (source !== null && typeof source === 'object' && !Array.isArray(source)) {
     for (const key of ['input_tokens', 'output_tokens', 'total_tokens', 'cached_input_tokens',
@@ -89,11 +98,7 @@ function normalize(bytes, code, signal) {
       if (count(source[key])) usage[key] = source[key];
     }
   }
-  return {
-    success: true, sessionId, effectiveModel: data.effective_model, provider: data.provider,
-    finalResponse: data.final_text, tools: Object.fromEntries(stats.map(key => [key, tools[key]])),
-    modelSteps: data.model_steps, usage, exitCode: code, exitClassification: classification
-  };
+  return usage;
 }
 
 function execute(child, { prompt, timeout, signal }) {
@@ -139,7 +144,7 @@ function execute(child, { prompt, timeout, signal }) {
       escalation = setTimeout(() => terminate('SIGKILL'), 250);
       deadline = setTimeout(() => {
         child.unref();
-        finish(failure(reason, Boolean(child.pid), child.exitCode));
+        finish({ ...failure(reason, Boolean(child.pid), child.exitCode), terminationUnconfirmed: true });
       }, 1000);
     }
 

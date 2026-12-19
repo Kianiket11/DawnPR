@@ -44,6 +44,23 @@ function validSnapshot(snapshot, workflow, input) {
         && isDeepStrictEqual(step.output, state.nodes[id])));
 }
 
+function publish(dir, name, payload) {
+  const target = path.join(dir, name);
+  const temp = path.join(dir, `.${randomUUID()}.tmp`);
+  try {
+    fs.writeFileSync(temp, payload, { flag: 'wx', mode: 0o600, flush: true });
+    // Unlike rename, publishing a hard link atomically fails if another writer won.
+    fs.linkSync(temp, target);
+    return target;
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
+
+const patchName = 'candidate.patch';
+const patchLimit = 1024 * 1024;
+const patchDigest = bytes => createHash('sha256').update(bytes).digest('hex');
+
 export class WorkflowPersistence {
   constructor(storageDir = 'runs', runId, workflow) {
     if (typeof runId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/.test(runId)) {
@@ -89,17 +106,28 @@ export class WorkflowPersistence {
       runId: this.runId, checkpointNumber, workflowId, workflowVersion: this.workflow.version,
       workflowRunId, traceId, input, checkpoint
     };
-    const target = path.join(this.dir, checkpointName(checkpointNumber));
-    const temp = path.join(this.dir, `.${randomUUID()}.tmp`);
     const payload = JSON.stringify({ ...record, checksum: checksum(record) });
+    const filePath = publish(this.dir, checkpointName(checkpointNumber), payload);
+    this.lastNumber = checkpointNumber;
+    return { checkpointNumber, filePath };
+  }
+
+  saveCandidate(patch) {
+    if (!patch || typeof patch !== 'string' || Buffer.byteLength(patch) > patchLimit) throw new Error('Invalid patch');
+    publish(this.dir, patchName, patch);
+    return { path: patchName, sha256: patchDigest(patch) };
+  }
+
+  verifyCandidate(artifact) {
+    if (artifact?.path !== patchName) return false;
+    const fd = fs.openSync(path.join(this.dir, patchName), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     try {
-      fs.writeFileSync(temp, payload, { flag: 'wx', mode: 0o600, flush: true });
-      // Unlike rename, publishing a hard link atomically fails if another writer won.
-      fs.linkSync(temp, target);
-      this.lastNumber = checkpointNumber;
-      return { checkpointNumber, filePath: target };
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size < 1 || stat.size > patchLimit) return false;
+      const bytes = Buffer.alloc(stat.size);
+      return fs.readSync(fd, bytes) === stat.size && fs.fstatSync(fd).size === stat.size && patchDigest(bytes) === artifact.sha256;
     } finally {
-      fs.rmSync(temp, { force: true });
+      fs.closeSync(fd);
     }
   }
 
