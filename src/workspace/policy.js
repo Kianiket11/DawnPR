@@ -9,7 +9,7 @@ export function safeRepositoryPath(path) {
       && !/^(?:\.git|git~1)$/i.test(part) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part));
 }
 
-function source(path) {
+export function isSourcePath(path) {
   return path.startsWith('src/') && path.endsWith('.js')
     && !path.split('/').some(part => part.startsWith('.') || /^(?:__tests__|tests?|specs?|docs?|node_modules)$/i.test(part))
     && !/(?:^|[./_-])(?:tests?|spec|package|manifest|lock|config)\.js$/i.test(path);
@@ -28,7 +28,7 @@ export function validateRepairChanges(changes, policy = {}) {
   for (const change of changes) {
     const { path, kind, added, deleted } = change;
     if (!safeRepositoryPath(path)) reasons.add('UNSAFE_PATH');
-    else if (!source(path) || !allowed.has(path)) reasons.add('UNAUTHORIZED_FILE');
+    else if (!isSourcePath(path) || !allowed.has(path)) reasons.add('UNAUTHORIZED_FILE');
     if (files.has(path)) reasons.add('INVALID_CHANGE');
     files.add(path);
     if (kind !== 'modified') reasons.add('NOT_MODIFICATION');

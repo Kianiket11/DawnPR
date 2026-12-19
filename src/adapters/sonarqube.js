@@ -1,16 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
+import { jsonClient, ProviderError } from './http.js';
 
 const pageSize = 100;
 const maxPages = 100;
-const maxBytes = 2 * 1024 * 1024;
 const text = value => typeof value === 'string' && value.trim() !== '' && value.isWellFormed();
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const controls = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
-class SonarError extends Error {
+class SonarError extends ProviderError {
   constructor(code, message) {
-    super(`SonarQube: ${message}`);
-    this.code = code;
+    super('SonarQube', code, message);
   }
 }
 
@@ -18,78 +17,24 @@ function requireSchema(valid) {
   if (!valid) throw new SonarError('INVALID_RESPONSE', 'malformed response');
 }
 
-function client({ host = 'https://sonarcloud.io', projectKey, branch, token, timeout = 15000,
-  signal, fetchImpl = globalThis.fetch } = {}) {
-  if (!text(host) || !/^https:\/\/[^/?#@\\\s]+\/?$/i.test(host) || !URL.canParse(host)) {
-    throw new TypeError('Invalid SonarQube HTTPS host');
-  }
-  if (!text(projectKey) || !/^[\w.:-]+$/.test(projectKey) || !text(branch) || controls.test(branch)
-    || !positive(timeout) || timeout > 300000 || typeof fetchImpl !== 'function'
-    || (signal !== undefined && !(signal instanceof AbortSignal))
-    || (token !== undefined && (!text(token) || !/^[\x21-\x7e]+$/.test(token)))) {
+function client({ host = 'https://sonarcloud.io', projectKey, branch, ...options } = {}) {
+  if (!text(projectKey) || !/^[\w.:-]+$/.test(projectKey) || !text(branch) || controls.test(branch)) {
     throw new TypeError('Invalid SonarQube options');
   }
-  const headers = { Accept: 'application/json' };
-  if (token !== undefined) headers.Authorization = `Bearer ${token}`;
-
-  async function get(path, params) {
-    const url = new URL(path, host);
-    url.search = new URLSearchParams({ ...params, branch });
-    const controller = new AbortController();
-    const cancel = () => controller.abort(new SonarError('CANCELLED', 'request cancelled'));
-    if (signal?.aborted) cancel();
-    controller.signal.throwIfAborted();
-    signal?.addEventListener('abort', cancel, { once: true });
-    const timer = setTimeout(() => controller.abort(new SonarError('TIMEOUT', 'request timed out')), timeout);
-    // Also bound injected transports that ignore the signal, including stalled body reads.
-    const stopped = new Promise((_, reject) => {
-      controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
-    });
-    try {
-      const request = readResponse(fetchImpl, url, { method: 'GET', headers, redirect: 'error', signal: controller.signal });
-      return await Promise.race([request, stopped]);
-    } catch (error) {
-      if (controller.signal.aborted) throw controller.signal.reason;
-      if (error instanceof SonarError) throw error;
-      throw new SonarError('NETWORK', 'request failed');
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', cancel);
-      controller.abort();
-    }
-  }
-  return { get, projectKey, branch };
+  const request = jsonClient('SonarQube', { host, ...options });
+  return { get: (path, params) => request(path, { ...params, branch }), projectKey, branch };
 }
 
-async function readResponse(fetchImpl, url, init) {
-  const response = await fetchImpl(url, init);
-  const { status, body, headers } = response;
-  if (response.redirected || (status >= 300 && status < 400)) {
-    throw new SonarError('REDIRECT', 'redirect rejected');
-  }
-  requireSchema(Number.isInteger(status) && status >= 100 && status <= 599);
-  if (status !== 200) throw new SonarError(`HTTP_${status}`, `HTTP ${status}`);
-  requireSchema(body && typeof body.getReader === 'function');
-  const tooLarge = new SonarError('SIZE_LIMIT', 'response too large');
-  if (Number(headers.get('content-length')) > maxBytes) throw tooLarge;
-  const reader = body.getReader();
-  const chunks = [];
-  let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      reader.cancel().catch(() => {});
-      throw tooLarge;
-    }
-    chunks.push(value);
-  }
-  try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
-  } catch {
-    throw new SonarError('INVALID_JSON', 'invalid JSON');
-  }
+export async function fetchLatestAnalysis(options) {
+  const { get, projectKey } = client(options);
+  const data = await get('/api/project_analyses/search', { project: projectKey, ps: 1 });
+  requireSchema(Array.isArray(data?.analyses) && data.analyses.length === 1
+    && (data.paging === undefined || (data.paging?.pageIndex === 1 && data.paging.pageSize === 1 && positive(data.paging.total))));
+  const { key, revision, date } = data.analyses[0] ?? {};
+  requireSchema(text(key) && /^[\w-]{1,200}$/.test(key) && text(revision) && /^[a-f0-9]{40}$/.test(revision)
+    && text(date) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)$/.test(date)
+    && Number.isFinite(Date.parse(date)) && new Date(date.slice(0, 10)).toISOString().slice(0, 10) === date.slice(0, 10));
+  return { key, revision, timestamp: new Date(date).toISOString() };
 }
 
 function fileReference(component, projectKey) {
@@ -116,7 +61,8 @@ function effortMinutes(value) {
 
 function normalizeIssue(issue, projectKey, branch) {
   requireSchema(issue && (issue.project === undefined || issue.project === projectKey)
-    && (issue.branch === undefined || issue.branch === branch));
+    && (issue.branch === undefined || issue.branch === branch)
+    && issue.resolution == null && issue.resolved !== true);
   const { key: issueKey, rule, type, severity, impacts = [], component, line = null, message, status } = issue;
   requireSchema([issueKey, rule, type, severity, message, status].every(text)
     && (line === null || positive(line)) && Array.isArray(impacts));
