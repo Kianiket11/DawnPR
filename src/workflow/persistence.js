@@ -118,14 +118,21 @@ export class WorkflowPersistence {
     return { path: patchName, sha256: patchDigest(patch) };
   }
 
-  verifyCandidate(artifact) {
-    if (artifact?.path !== patchName) return false;
+  saveVerification(record) {
+    const payload = JSON.stringify(record);
+    if (Buffer.byteLength(payload) > 65536) throw new Error('Invalid verification record');
+    publish(this.dir, 'verification.json', payload);
+  }
+
+  readCandidate(artifact) {
+    if (artifact?.path !== patchName) return null;
     const fd = fs.openSync(path.join(this.dir, patchName), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     try {
       const stat = fs.fstatSync(fd);
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size < 1 || stat.size > patchLimit) return false;
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size < 1 || stat.size > patchLimit || (stat.mode & 0o077)) return null;
       const bytes = Buffer.alloc(stat.size);
-      return fs.readSync(fd, bytes) === stat.size && fs.fstatSync(fd).size === stat.size && patchDigest(bytes) === artifact.sha256;
+      return fs.readSync(fd, bytes) === stat.size && fs.fstatSync(fd).size === stat.size
+        && patchDigest(bytes) === artifact.sha256 ? bytes : null;
     } finally {
       fs.closeSync(fd);
     }

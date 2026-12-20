@@ -355,6 +355,13 @@ function inspect(state, policy, scratch) {
   return { ...decision, approved: !reasons.size, reasons: [...reasons], changes, patch: reasons.size ? null : patch };
 }
 
+/** Only apply to a freshly created, owned checkout. Never accept patch options or paths. */
+export function applyCandidate(workspace, bytes) {
+  const state = stateFor(workspace);
+  check(!state.removed && Buffer.isBuffer(bytes) && bytes.length > 0 && bytes.length <= MiB, 'INVALID_PATCH');
+  git(state.info.workspacePath, ['apply', '--whitespace=nowarn', '-'], { input: bytes, localOnly: true });
+}
+
 /** Call after the editor has stopped. Only copied bytes enter the private diff repository. */
 export function inspectWorkspaceChanges({ workspace, policy }) {
   const state = stateFor(workspace);

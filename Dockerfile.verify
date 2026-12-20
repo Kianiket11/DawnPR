@@ -1,0 +1,19 @@
+ARG NODE_IMAGE=node@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
+
+FROM ${NODE_IMAGE} AS dependencies
+
+WORKDIR /build
+
+COPY package.json package-lock.json ./
+
+RUN npm ci --ignore-scripts --no-audit --no-fund
+
+FROM ${NODE_IMAGE}
+
+ARG LOCK_SHA256
+
+LABEL dawnpr.lock.sha256="${LOCK_SHA256}"
+
+COPY --from=dependencies /build/node_modules /node_modules
+
+USER 65534:65534
