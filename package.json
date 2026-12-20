@@ -11,6 +11,7 @@
     "repair": "node scripts/repair.js",
     "nightshift": "node scripts/nightshift.js",
     "overnight": "node scripts/overnight.js",
+    "report": "node scripts/report.js",
     "verify": "node scripts/verify.js",
     "publish:repair": "node scripts/publish.js",
     "demo:crash": "node src/workflow/crash-demo.js",

@@ -102,7 +102,7 @@ function journal(store, state, now, secrets) {
   };
 }
 
-function budget(state) {
+export function budget(state) {
   const { maxAttempts, maxUsdMicros, maxTokens } = state.config.limits;
   const { attempts, usdMicros, tokens } = state.usage;
   if (attempts >= maxAttempts) return 'ATTEMPT_LIMIT';

@@ -16,3 +16,5 @@ runs/
 !/runs/evidence/night-shift.log
 !/runs/evidence/morning-report.md
 !/runs/evidence/execution-summary.json
+reports/
+.preview/

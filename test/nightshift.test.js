@@ -13,6 +13,11 @@ import { FindingHistory } from '../src/workflow/history.js';
 import { WorkflowPersistence } from '../src/workflow/persistence.js';
 import { main } from '../scripts/nightshift.js';
 import { main as overnightCli } from '../scripts/overnight.js';
+import { aggregateReport } from '../src/report/aggregate.js';
+import { main as reportCli } from '../scripts/report.js';
+import { renderReport } from '../src/report/render.js';
+import { ruleDescription } from '../src/workflow/planner.js';
+import { createHash } from 'node:crypto';
 import { startOvernight, resumeOvernight } from '../src/workflow/overnight.js';
 
 const repository = 'Kianiket11/DawnPR-Sandbox';
@@ -723,4 +728,267 @@ test('overnight: excessive wake delay records an evidence gap without extending 
   const gaps = events().filter(event => event.wakeGap);
   assert.equal(gaps.length, 1);
   assert.equal(gaps[0].wakeGap.unobservedMs, 600000);
+});
+
+function evidenceDigest(root) {
+  const hash = createHash('sha256');
+  for (const name of fs.readdirSync(root, { recursive: true }).sort()) {
+    const path = join(root, name);
+    const stat = fs.lstatSync(path);
+    hash.update(JSON.stringify([name, stat.mode, stat.mtimeMs]));
+    if (stat.isFile()) hash.update(fs.readFileSync(path));
+  }
+  return hash.digest('hex');
+}
+
+function renderOvernight({ storageDir, runId }) {
+  const reportsDir = join(dirname(storageDir), 'reports');
+  const before = evidenceDigest(storageDir);
+  const expected = aggregateReport({ storageDir, runId });
+  const output = { log() {}, error: message => assert.fail(message) };
+  assert.equal(reportCli(['--run-id', runId, '--html'], { storageDir, reportsDir, output }), 0);
+  const dir = join(reportsDir, runId);
+  const report = JSON.parse(fs.readFileSync(join(dir, 'report.json'), 'utf8'));
+  const html = fs.readFileSync(join(dir, 'morning-report.html'), 'utf8');
+  const template = fs.readFileSync(new URL('../templates/morning-report.html', import.meta.url), 'utf8');
+  assert.deepEqual(report, expected);
+  assert.equal(html, renderReport(report, template, { ruleDescription }));
+  assert.doesNotMatch(html, /DEMO DATA|private-|raw-response|provider-diagnostic|Needs you|awaits human review/);
+  assert.equal(evidenceDigest(storageDir), before);
+  return { report, html };
+}
+
+test('HTML pipeline: published PR belongs to its verified cycle, not the subsequent empty poll', async t => {
+  const setup = overnight(t, { publish: true, maxAttempts: 1, durationMs: 1800000 });
+  monitoringFixture(setup);
+  await startOvernight(setup.options);
+  const { report, html } = renderOvernight(setup.options);
+  assert.equal(report.publications[0].publicationRunId, report.cycles[0].publicationRunId);
+  assert.equal(report.publications[0].observations, 2);
+  assert.equal(report.cycles[1].status, 'no_eligible_findings');
+  assert.equal(report.budgets.lastCycleDecision, 'ATTEMPT_LIMIT');
+  assert.equal(report.usage.tokens, 42);
+  assert.equal(report.usage.estimatedUsdMicros, 900);
+  assert.match(html, /Total tokens<\/dt><dd>42</);
+  assert.match(html, /\$0\.0009</);
+  assert.match(html, /2026-01-01 05:30:00 IST/);
+  assert.match(html, /2026-01-01T00:00:00.000Z/);
+  assert.equal(html.match(/<article class="poster">/g).length, 1);
+  assert.match(html, /<article class="poster">[\s\S]*?PR #7/);
+  assert.match(html, /New PRs <b>1<\/b>/);
+  assert.match(html, /Semantic review: unverified/);
+  assert.match(html, /Resolution on main is unverified/);
+});
+
+test('HTML pipeline: historical monitoring never turns a selection into an attempt or a new PR', async t => {
+  const { options } = await historical(t, { durationMs: 60000 });
+  await startOvernight(options);
+  const { report, html } = renderOvernight(options);
+  assert.equal(report.findings.uniqueSelected, 1);
+  assert.equal(report.repairs.attempted, 0);
+  assert.equal(report.publications[0].origin, 'historical');
+  assert.match(html, /New PRs <b>0<\/b>/);
+  assert.match(html, /Previous bounties[\s\S]*?PR #7/);
+  assert.doesNotMatch(html, /<article class="poster">/);
+});
+
+test('HTML pipeline: failed attempt has unknown usage and no associated PR', async t => {
+  const { options } = overnight(t, { durationMs: 60000, tirion: async () => ({ success: false, reason: 'not_found',
+    workspaceMayHaveChanged: false, durationMs: 2 }) });
+  await startOvernight(options);
+  const { report, html } = renderOvernight(options);
+  assert.equal(report.repairs.failed, 1);
+  assert.equal(report.usage.tokens, null);
+  assert.match(html, /Total tokens<\/dt><dd>Unavailable/);
+  assert.match(html, /No pull request from this cycle/);
+  assert.doesNotMatch(html, /Review changes on GitHub/);
+});
+
+test('HTML pipeline: regenerate incomplete evidence after restart without hiding gaps or inventing repairs', async t => {
+  const { options, issues, advance } = overnight(t, { durationMs: 900000 });
+  issues.length = 0;
+  await assert.rejects(startOvernight({ ...options, sleep: async () => { throw new Error('interrupt'); } }));
+  const partial = renderOvernight(options);
+  assert.equal(partial.report.session.finishedAt, null);
+  assert.match(partial.html, /Not finished/);
+  advance(120000);
+  await resumeOvernight(options);
+  const { report, html } = renderOvernight(options);
+  assert.equal(report.timing.unobservedMs, 120000);
+  assert.equal(report.timing.restarts, 1);
+  assert.equal(report.findings.uniqueDiscovered, 0);
+  assert.match(html, /2 min 00 s of 15 min 00 s was unobserved/);
+  assert.match(html, /No eligible repairs found/);
+  assert.doesNotMatch(html, /Not finished/);
+});
+
+test('report: verified publication and repeated polls produce deterministic read-only JSON', async t => {
+  const setup = overnight(t, { publish: true, maxAttempts: 1, durationMs: 1800000 });
+  const { options, server, calls } = setup;
+  const monitor = monitoringFixture(setup);
+  monitor.overrides.sonar = ({ gate }) => Response.json({ projectStatus: { ...gate, status: 'ERROR' } });
+  await startOvernight(options);
+  const before = evidenceDigest(options.storageDir);
+  const counts = [calls.repair, calls.regression, server.calls.length, monitor.calls.length];
+  const report = aggregateReport(options);
+  assert.equal(report.completedCycles, 2);
+  assert.equal(report.findings.uniqueDiscovered, 1);
+  assert.equal(report.findings.uniqueSelected, 1);
+  assert.equal(report.cycles[1].discovery.eligible, 0);
+  assert.equal(report.cycles[0].regression.candidate.passed, 2);
+  assert.equal(report.repairs.verified, 1);
+  assert.equal(report.publications.length, 1);
+  const [pr] = report.publications;
+  assert.equal(pr.origin, 'session');
+  assert.equal(pr.observations, 2);
+  assert.equal(pr.latest.github.status, 'passed');
+  assert.equal(pr.latest.sonar.status, 'failed');
+  assert.equal(pr.mainResolution, 'unverified');
+  assert.equal(pr.humanReviewRequired, true);
+  const text = JSON.stringify(report);
+  assert.equal(JSON.stringify(aggregateReport(options)), text);
+  assert.doesNotMatch(text, /private-|raw-response|provider-diagnostic|candidate\.patch|export const|Bearer|\/Users\//);
+  assert.ok(!text.includes(options.repo));
+  const script = fileURLToPath(new URL('../scripts/report.js', import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: dirname(options.storageDir), encoding: 'utf8' });
+  const result = run('--run-id', options.runId, '--json');
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout.trim(), text);
+  assert.match(run('--run-id', options.runId).stdout, /2 cycles/);
+  assert.deepEqual(counts, [calls.repair, calls.regression, server.calls.length, monitor.calls.length]);
+  assert.equal(evidenceDigest(options.storageDir), before);
+});
+
+test('report: historical PR with stale head, later unavailable CI and unverified gate is not a new publication', async t => {
+  const { options, overrides } = await historical(t, { durationMs: 1800000 });
+  overrides.pr = ({ pr }) => {
+    delete overrides.pr;
+    return Response.json({ ...pr, head: { ...pr.head, sha: 'e'.repeat(40) } });
+  };
+  overrides.github = () => new Response('private-network', { status: 503 });
+  overrides.sonar = () => Response.json({ projectStatus: { status: 'OK' } });
+  await startOvernight(options);
+  const report = aggregateReport(options);
+  assert.equal(report.monitoring.github.stale, 1);
+  assert.equal(report.publications[0].origin, 'historical');
+  assert.equal(report.publications[0].latest.github.status, 'unavailable');
+  assert.equal(report.publications[0].latest.sonar.status, 'unverified');
+  assert.equal(report.repairs.attempted, 0);
+  assert.equal(report.findings.uniqueDiscovered, 2);
+});
+
+test('report: failed and rejected attempts retain distinct costs, token fallback and unknowns', async t => {
+  const { options, issues } = overnight(t, { durationMs: 1800000 });
+  issues.push({ ...issue, key: 'other' });
+  let count = 0;
+  const usage = { input_tokens: 29664, output_tokens: 188, cached_input_tokens: 20992, reasoning_tokens: 7,
+    estimated_usd_micros: 250, subscription_covered_usd_micros: 200 };
+  await startOvernight({ ...options, tirion: async () => ++count === 1
+    ? { success: false, reason: 'not_found', durationMs: 2, workspaceMayHaveChanged: false, usage }
+    : { ...success, usage: { ...usage, total_tokens: 5 } } });
+  const report = aggregateReport(options);
+  assert.deepEqual(report.usage, { tokens: 29857, estimatedUsdMicros: 500, subscriptionCoveredUsdMicros: 400 });
+  assert.deepEqual(report.repairs, { attempted: 2, rejected: 1, failed: 1, candidates: 0, verified: 0 });
+  const other = overnight(t, { durationMs: 60000, tirion: async () => ({ ...success, usage: undefined }) });
+  await startOvernight(other.options);
+  const unknown = aggregateReport(other.options);
+  assert.deepEqual(unknown.usage, { tokens: null, estimatedUsdMicros: null, subscriptionCoveredUsdMicros: null });
+  assert.ok(unknown.warnings.includes('USAGE_UNKNOWN'));
+});
+
+test('report: interrupted, resumed and delayed sessions preserve unobserved intervals and empty discovery', async t => {
+  const { options, issues, advance } = overnight(t, { durationMs: 900000 });
+  issues.length = 0;
+  await assert.rejects(startOvernight({ ...options, sleep: async () => { throw new Error('interrupted'); } }));
+  const partial = aggregateReport(options);
+  assert.equal(partial.session.evidence, 'incomplete');
+  assert.equal(partial.session.finishedAt, null);
+  assert.equal(partial.findings.uniqueDiscovered, 0);
+  advance(100000);
+  await resumeOvernight({ ...options, sleep: async ms => advance(ms + 600000) });
+  const report = aggregateReport(options);
+  assert.equal(report.session.evidence, 'gaps');
+  assert.equal(report.timing.restarts, 1);
+  assert.equal(report.timing.idleWindowMs, 800000);
+  assert.equal(report.timing.unobservedMs, 700000);
+  assert.equal(report.timing.lateWakeups, 1);
+  assert.equal(report.timing.downtimeMs, null);
+  assert.equal(report.session.elapsedMs, 1500000);
+  assert.equal(report.repairs.attempted, 0);
+});
+
+test('report: cancellation, rate limits and unresolved reconciliation do not imply success', async t => {
+  const cancelled = overnight(t, { signal: AbortSignal.abort('private-abort') });
+  await startOvernight(cancelled.options);
+  const report = aggregateReport(cancelled.options);
+  assert.equal(report.session.terminationReason, 'cancelled');
+  assert.equal(report.findings.uniqueDiscovered, null);
+  const retry = overnight(t, { durationMs: 60000 });
+  retry.server.before = () => new Response('secret', { status: 429 });
+  await startOvernight(retry.options);
+  assert.ok(aggregateReport(retry.options).timeline.some(e => e.type === 'rate_limit'));
+  const ambiguous = overnight(t, { tirion: async ({ workspace }) => {
+    t.after(() => fs.rmSync(dirname(workspace), { recursive: true, force: true }));
+    return null;
+  } });
+  await startOvernight(ambiguous.options);
+  assert.equal(aggregateReport(ambiguous.options).session.reconciliationRequired, true);
+});
+
+test('report: failed regression is independent of the candidate and spending overshoot', async t => {
+  let runs = 0;
+  const { options } = overnight(t, { maxUsdMicros: 100, durationMs: 60000, executor: async () => ++runs === 1
+    ? passing : { ...passing, failed: 1, passed: 1, exitCode: 1 } });
+  await startOvernight(options);
+  const report = aggregateReport(options);
+  assert.equal(report.repairs.candidates, 1);
+  assert.equal(report.repairs.verified, 0);
+  assert.equal(report.cycles[0].regression.candidate.failed, 1);
+  assert.equal(report.cycles[0].stages.verification, 'rejected');
+  assert.deepEqual(report.budgets.overshoot, { usdMicros: 800 });
+  assert.equal(report.budgets.lastCycleDecision, 'SPENDING_LIMIT');
+});
+
+test('report: CLI rejects unsafe identifiers, symlinks, tampering and incomplete writes with no partial output', async t => {
+  const { options, dir, log, cycles } = overnight(t, { durationMs: 60000 });
+  await startOvernight(options);
+  const { storageDir, runId } = options;
+  const errors = [], stdout = [];
+  const invalid = (...args) => {
+    const code = reportCli([...args, '--json'], { storageDir, output: { log: v => stdout.push(v), error: v => errors.push(v) } });
+    assert.equal(code, 1);
+    assert.deepEqual(stdout, []);
+    assert.doesNotMatch(errors.at(-1), /private-|Bearer|\.\.|\/Users|\/tmp/);
+  };
+  invalid();
+  invalid('--run-id', runId, '--run-id', runId);
+  invalid('--run-id', '../private-secret');
+  invalid('--run-id', '/tmp/private-secret');
+  fs.symlinkSync(dir, join(storageDir, 'alias'));
+  invalid('--run-id', 'alias');
+  const [cycle] = cycles();
+  for (const path of [log, join(dir, 'summary.json'), join(dir, 'schedule.json'),
+    join(storageDir, cycle.cycleRunId, 'cycle.json'), join(storageDir, cycle.planningRunId, 'checkpoint-0001.json'),
+    join(storageDir, cycle.verificationRunId, 'verification.json'), join(storageDir, cycle.repairRunId, 'candidate.patch')]) {
+    const original = fs.readFileSync(path);
+    fs.writeFileSync(path, '{"private-diagnostic":true}');
+    invalid('--run-id', runId);
+    fs.writeFileSync(path, original);
+    fs.renameSync(path, `${path}.original`);
+    fs.symlinkSync(`${path}.original`, path);
+    invalid('--run-id', runId);
+    fs.unlinkSync(path);
+    fs.renameSync(`${path}.original`, path);
+  }
+  const summary = join(dir, 'summary.json');
+  const path = join(dir, 'schedule.json');
+  const { checksum, ...state } = JSON.parse(fs.readFileSync(path));
+  const final = JSON.parse(fs.readFileSync(summary));
+  for (const change of [{ completedCycles: 100 }, { usage: { ...state.usage, tokens: -1 } },
+    { config: { ...state.config, target: { ...state.config.target, baselineCommit: 'e'.repeat(40) } } }]) {
+    const changed = { ...state, ...change };
+    fs.writeFileSync(path, JSON.stringify({ ...changed, checksum: createHash('sha256').update(JSON.stringify(changed)).digest('hex') }));
+    fs.writeFileSync(summary, JSON.stringify({ ...final, ...change }));
+    invalid('--run-id', runId);
+  }
 });

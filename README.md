@@ -6,6 +6,26 @@ DawnPR is a [Night Shift](https://www.wemakedevs.org/hackathons/nightshift) proj
 
 **What works today** — Query SonarQube, run the offline Omega crash-recovery demo, or authorize one repair cycle or a bounded sequential schedule. Nothing merges automatically.
 
+### Morning reports
+
+From the repository root, replace `OVERNIGHT_RUN_ID` with the overnight schedule ID, not a child cycle ID:
+
+```sh
+npm run report -- --run-id OVERNIGHT_RUN_ID
+npm run --silent report -- --run-id OVERNIGHT_RUN_ID --json
+npm run report -- --run-id OVERNIGHT_RUN_ID --html
+```
+
+The default is a short summary. `--json` sends just the versioned report to stdout with npm’s `--silent`. `--html` writes `reports/OVERNIGHT_RUN_ID/morning-report.html` and `report.json` from the same snapshot. Open the HTML locally or print to PDF. The page works offline; following provider links requires network access. HTML times use Asia/Kolkata (IST); JSON retains exact UTC timestamps.
+
+The CLI reads `runs/` without resuming workflows or contacting providers. The reusable API is `aggregateReport({ storageDir, runId })`. Invalid evidence fails without partial JSON. Output directories must be private (0700), files are 0600. Keep the hidden `.dawnpr-report.json` integrity manifest with the pair. Regeneration refuses symlinks, unrelated files or edited reports. A generation is published by directory rename, not two file replacements. After a hard interruption the public directory may temporarily be absent. Once no writer is running, inspect and move aside any `.RUN_ID.staging` directory, leave `.RUN_ID.previous` intact and rerun the command.
+
+For **DEMO DATA** only, run `node scripts/report-preview.js` and open `.preview/demo.html`, `demo-failure.html`, `demo-historical.html` or `demo-reconciliation.html` in that directory. These synthetic previews do not use execution evidence. Both `.preview/` and `reports/` are ignored by Git.
+
+A selected finding may never be attempted. Regression success is not semantic approval; publication does not establish current review status. Monitoring counts observations, not new PRs, and reports the latest recorded results, not live status. A passing PR gate does not establish resolution on main.
+
+Schema version 1 separates per-cycle discovery counts from unique findings and distinguishes session publications from historical observations. `null` means unknown. Times are recorded windows, not proof of continuous operation. An unfinished schedule with an intact journal is marked incomplete. Local checksums detect corruption, not deliberate replacement of the entire evidence set. Reports are limited to 512 cycles, 20,000 events, a 16 MiB journal and 8 MiB of JSON.
+
 ### Overnight scheduling
 
 `npm run overnight -- --repo PATH --repository Kianiket11/DawnPR-Sandbox --project Kianiket11_DawnPR-Sandbox --branch main --baseline FULL_SHA --execute --duration 6h --interval 15m --max-attempts 3 --max-usd-micros 5000000 --max-tokens 100000 --json`
