@@ -8,6 +8,8 @@ import { createHash } from 'node:crypto';
 import { startRepair, recoverRepair } from '../src/workflow/repair.js';
 import { buildRepairPrompt } from '../src/workflow/repair-prompt.js';
 import { main } from '../scripts/repair.js';
+import { startVerification, recoverVerification } from '../src/workflow/verification.js';
+import { main as verifyCli } from '../scripts/verify.js';
 
 const repository = 'Kianiket11/DawnPR-Sandbox';
 const projectKey = 'Kianiket11_DawnPR-Sandbox';
@@ -27,7 +29,7 @@ function git(cwd, ...args) {
     } }).trim();
 }
 
-function fixture(t) {
+function fixture(t, withLock = false) {
   const root = fs.mkdtempSync(join(tmpdir(), 'dawnpr-repair-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = join(root, 'source');
@@ -36,6 +38,7 @@ function fixture(t) {
   git(repo, 'init', '-q', '--template=');
   git(repo, 'remote', 'add', 'origin', `https://github.com/${repository}.git`);
   edit(repo, original);
+  if (withLock) fs.writeFileSync(join(repo, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }));
   fs.writeFileSync(join(repo, 'test/check.js'), 'unrelated-file\n');
   git(repo, 'add', '.');
   git(repo, 'commit', '-qm', 'offline fixture');
@@ -65,6 +68,203 @@ function fixture(t) {
     .sort((a, b) => a < b ? -1 : Number(a > b)).map(name => JSON.parse(fs.readFileSync(join(dir, name))));
   return { options, dir, checkpoints, requests, invocations, responses, analysis };
 }
+
+const passing = { tests: 2, passed: 2, failed: 0, skipped: 0, todo: 0, cancelled: 0, exitCode: 0, suite: 'a'.repeat(64) };
+
+async function verificationFixture(t) {
+  const setup = fixture(t, true);
+  const result = await startRepair(setup.options);
+  assert.equal(result.status, 'candidate');
+  const calls = [];
+  const { repo, runId, storageDir, fetchImpl } = setup.options;
+  const verify = { repo, runId, storageDir, fetchImpl, execute: true, env: {}, executor: async input => {
+    calls.push({ ...input, source: fs.readFileSync(join(input.workspace, file), 'utf8') });
+    return passing;
+  } };
+  return { ...setup, verify, calls, patch: join(setup.dir, result.artifact.path) };
+}
+
+test('verification consumes pinned bytes in independent clones and publishes separate native evidence once', async t => {
+  const { verify, calls, patch, checkpoints, invocations } = await verificationFixture(t);
+  const saved = checkpoints();
+  const bytes = fs.readFileSync(patch);
+  edit(verify.repo, 'dirty');
+  const result = await startVerification(verify);
+  assert.equal(result.status, 'regression_passed', JSON.stringify(result));
+  assert.deepEqual(calls.map(call => call.source), [original, changed]);
+  assert.notEqual(calls[0].workspace, calls[1].workspace);
+  assert.equal(calls[0].lockDigest, calls[1].lockDigest);
+  assert.ok(calls.every(call => !fs.existsSync(call.workspace)));
+  assert.equal(result.policy.approved, true);
+  assert.equal(result.baseline.tests, 2);
+  assert.equal(result.candidate.passed, 2);
+  assert.deepEqual(result.cleanup, { baseline: 'completed', candidate: 'completed' });
+  const dir = join(verify.storageDir, result.verificationRunId);
+  const record = join(dir, 'verification.json');
+  assert.equal(fs.statSync(record).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(fs.readFileSync(record)), result);
+  assert.ok(fs.readdirSync(dir).filter(name => name.startsWith('checkpoint-')).length >= 4);
+  assert.deepEqual(await startVerification(verify), result);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(saved, checkpoints());
+  assert.deepEqual(fs.readFileSync(patch), bytes);
+  assert.equal(fs.readFileSync(join(verify.repo, file), 'utf8'), 'dirty');
+  assert.equal(invocations.length, 1);
+  fs.unlinkSync(record);
+  assert.equal((await recoverVerification(verify)).status, 'reconciliation_required');
+  assert.equal(calls.length, 2);
+});
+
+// Make a new fixture run for each failure: a completed verification must never be replayed.
+test('verification refuses missing, altered, oversized and symlinked artifacts, stale origin and analysis', async t => {
+  for (const mode of ['missing', 'altered', 'oversized', 'link', 'origin', 'analysis', 'revision']) {
+    const { verify, calls, patch, analysis, responses } = await verificationFixture(t);
+    if (mode === 'missing') fs.unlinkSync(patch);
+    if (mode === 'altered') fs.appendFileSync(patch, 'tamper');
+    if (mode === 'oversized') fs.truncateSync(patch, 1048577);
+    if (mode === 'link') {
+      fs.renameSync(patch, `${patch}.real`);
+      fs.symlinkSync(`${patch}.real`, patch);
+    }
+    if (mode === 'origin') git(verify.repo, 'remote', 'remove', 'origin');
+    if (mode === 'analysis') analysis.key = 'new-scan';
+    if (mode === 'revision') responses[`/repos/${repository}/branches/main`].commit.sha = '0'.repeat(40);
+    const result = await startVerification(verify);
+    assert.equal(result.status, 'rejected', mode);
+    assert.equal(calls.length, 0);
+    assert.match(result.reasons[0], /INVALID_EVIDENCE|STALE_/);
+  }
+});
+
+test('even re-checksummed malformed and unauthorized patches cannot start tests', async t => {
+  for (const reason of ['PATCH_APPLICATION_FAILED', 'PATCH_MISMATCH']) {
+    const { verify, calls, patch, dir } = await verificationFixture(t);
+    const bytes = reason === 'PATCH_MISMATCH'
+      ? '--- a/test/check.js\n+++ b/test/check.js\n@@ -1 +1 @@\n-unrelated-file\n+fake\n' : 'not a patch';
+    const hash = data => createHash('sha256').update(data).digest('hex');
+    const old = hash(fs.readFileSync(patch));
+    fs.writeFileSync(patch, bytes);
+    for (const name of fs.readdirSync(dir).filter(path => path.endsWith('.json'))) {
+      const path = join(dir, name);
+      const record = JSON.parse(fs.readFileSync(path, 'utf8').replaceAll(old, hash(bytes)));
+      delete record.checksum;
+      fs.writeFileSync(path, JSON.stringify({ ...record, checksum: hash(JSON.stringify(record)) }));
+    }
+    const result = await startVerification(verify);
+    assert.deepEqual(result.reasons, [reason]);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('baseline failure halts execution; failed, missing, skipped and reduced candidate suites cannot pass', async t => {
+  for (const [reason, delta, baseline] of [
+    ['TEST_FAILURE', { passed: 1, failed: 1, exitCode: 1 }, true], ['TEST_FAILURE', { exitCode: 1 }],
+    ['MISSING_TESTS', { tests: 0, passed: 0 }], ['INCOMPLETE_SUITE', { skipped: 1, passed: 1 }],
+    ['SUITE_CHANGED', { tests: 1, passed: 1 }], ['INVALID_REPORT', { error: 'INVALID_REPORT' }],
+    ['TIMEOUT', { error: 'TIMEOUT' }, true], ['CANCELLED', { error: 'CANCELLED' }, true],
+    ['ISOLATION_UNAVAILABLE', { error: 'ISOLATION_UNAVAILABLE' }, true]
+  ]) {
+    const { verify } = await verificationFixture(t);
+    let runs = 0;
+    const executor = async () => {
+      runs++;
+
+      if (runs === 1 && !baseline) return passing;
+
+      if (delta.error) return delta;
+
+      return { ...passing, ...delta };
+    };
+    const result = await startVerification({ ...verify, executor });
+    assert.equal(result.status, 'rejected');
+    assert.deepEqual(result.reasons, [baseline ? 'BASELINE_FAILURE' : 'CANDIDATE_REGRESSION', reason]);
+    assert.equal(runs, baseline ? 1 : 2);
+  }
+});
+
+test('malformed executor responses require reconciliation', async t => {
+  // Deferred cleanup deliberately retains checkouts. Point TMPDIR inside each fixture root
+  // so removing the root also removes them, and restore TMPDIR once when the test ends.
+  const previousTmp = process.env.TMPDIR;
+  t.after(() => {
+    if (previousTmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = previousTmp;
+  });
+  for (const raw of [
+    null,
+    undefined,
+    {},
+    { success: true },
+    { ...passing, tests: null },
+    { error: 'UNKNOWN' }
+  ]) {
+    const { verify } = await verificationFixture(t);
+    process.env.TMPDIR = join(verify.repo, '..');
+    let runs = 0;
+
+    const executor = async () => {
+      runs++;
+      return raw;
+    };
+
+    const result = await startVerification({
+      ...verify,
+      executor
+    });
+
+    assert.equal(result.status, 'reconciliation_required');
+    assert.equal(result.cleanup.baseline, 'deferred');
+    assert.equal(runs, 1);
+
+    assert.deepEqual(await recoverVerification(verify), result);
+    assert.equal(runs, 1);
+  }
+});
+
+test('verification cleanup failure requires reconciliation and never replays the suite', async t => {
+  const { verify, calls } = await verificationFixture(t);
+  const remove = fs.rmSync;
+  let retained;
+  t.mock.method(fs, 'rmSync', (path, flags) => {
+    if (join(path, 'checkout') === calls[0]?.workspace) {
+      retained = path;
+      throw new Error('denied');
+    }
+    return remove(path, flags);
+  });
+  try {
+    const result = await startVerification(verify);
+    assert.equal(result.status, 'reconciliation_required');
+    assert.equal(result.cleanup.baseline, 'failed');
+    assert.equal(result.cleanup.candidate, 'completed');
+    assert.deepEqual(await recoverVerification(verify), result);
+    assert.equal(calls.length, 2);
+  } finally {
+    if (retained) remove(retained, { recursive: true });
+  }
+});
+
+test('verification CLI guards execution, isolates credentials and handles interrupted checkpoints without replay', async t => {
+  const { verify, calls } = await verificationFixture(t);
+  const logs = [];
+  const args = ['--repo', verify.repo, '--run-id', verify.runId];
+  const cli = extra => verifyCli([...args, ...extra], { ...verify, env: { GITHUB_TOKEN: 'private-github' },
+    output: { log: line => logs.push(line), error: line => logs.push(line) } });
+  assert.equal(await cli([]), 2);
+  assert.equal(await cli(['--execute', '--token=private-github']), 2);
+  assert.equal(calls.length, 0);
+  assert.equal(await cli(['--execute', '--auth', '--json']), 0);
+  const result = JSON.parse(logs.at(-1));
+  assert.equal(result.status, 'regression_passed');
+  assert.doesNotMatch(JSON.stringify([calls, logs]), /private-github/);
+  const dir = join(verify.storageDir, result.verificationRunId);
+  for (const name of fs.readdirSync(dir)) {
+    if (name !== 'checkpoint-0001.json') fs.unlinkSync(join(dir, name));
+  }
+  assert.equal(await cli(['--execute']), 4);
+  assert.equal(calls.length, 2);
+  await assert.rejects(startVerification({ ...verify, execute: false }));
+});
 
 test('one isolated invocation follows native durable intent; clean evidence survives workspace cleanup and recovery', async t => {
   const { options, dir, invocations, checkpoints } = fixture(t);

@@ -222,7 +222,7 @@ export async function startRepair(options) {
   return store.withOwnership(() => run(store, repo, input, options), { create: true });
 }
 
-function validCandidate(store, nodes, outcome) {
+function validCandidate(nodes, outcome) {
   const { selectedFinding, allowedPaths, policy, execution, attemptId } = outcome;
   const intent = nodes.intent.content;
   return outcome.cleanup === 'completed' && outcome.maxChangedFiles === 1 && selectedFinding
@@ -233,12 +233,22 @@ function validCandidate(store, nodes, outcome) {
     && policy.approved === true && policy.reasons.length === 0 && policy.changedFiles === 1
     && policy.totalChangedLines === policy.addedLines + policy.deletedLines
     && policy.totalChangedLines > 0 && policy.totalChangedLines <= outcome.maxChangedLines
-    && isDeepStrictEqual(nodes.inspect.content, policy) && store.verifyCandidate(outcome.artifact);
+    && isDeepStrictEqual(nodes.inspect.content, policy);
 }
 
 // Recovery is evidence-only. Even an intent without a recorded execution may have
 // crossed the external side-effect boundary. Never resume that tool or re-open its workspace.
-export async function recoverRepair({ storageDir = 'runs', runId }) {
+export async function recoverRepair(options) {
+  return readRepair(options, false);
+}
+
+export async function readCompletedCandidate(options) {
+  const evidence = await readRepair(options, true);
+  if (!evidence.bytes) throw new Error('Invalid repair evidence');
+  return evidence;
+}
+
+async function readRepair({ storageDir = 'runs', runId }, includeBytes) {
   const store = new WorkflowPersistence(storageDir, runId, workflow);
   return store.withOwnership(() => {
     try {
@@ -254,8 +264,18 @@ export async function recoverRepair({ storageDir = 'runs', runId }) {
         || !isDeepStrictEqual(outcome.analysis, plan.analysis)
         || Object.entries(input.target).some(([key, value]) => outcome[key] !== value || plan[key] !== value)
         || outcome.status !== outcomeStatus(outcome.execution, outcome.policy, outcome.cleanup)) return incomplete();
-      const valid = outcome.status === 'candidate' ? validCandidate(store, nodes, outcome) : outcome.artifact === null;
-      if (!valid) return incomplete();
+      if (outcome.status === 'candidate') {
+        if (!validCandidate(nodes, outcome)) return incomplete();
+        const bytes = store.readCandidate(outcome.artifact);
+        if (!bytes) return incomplete();
+        if (includeBytes) {
+          if (checkpoint.phase !== 'finished' || checkpoint.nextNodeIds.length
+            || !isDeepStrictEqual(checkpoint.state.steps.map(step => step.nodeId), stages)
+            || !stages.every(id => nodes[id].ok && checkpoint.state.steps.some(step => step.nodeId === id
+              && step.status === 'succeeded' && isDeepStrictEqual(step.output, nodes[id])))) return incomplete();
+          return { outcome, bytes };
+        }
+      } else if (outcome.artifact !== null) return incomplete();
       return { ...outcome, checkpointNumber: store.lastNumber };
     } catch {
       return reconciliation(runId, store.lastNumber);
