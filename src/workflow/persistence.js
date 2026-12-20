@@ -118,8 +118,35 @@ export class WorkflowPersistence {
     return { path: patchName, sha256: patchDigest(patch) };
   }
 
+  saveSchedule(state) {
+    const temp = path.join(this.dir, `.${randomUUID()}.tmp`);
+    try {
+      const payload = JSON.stringify({ ...state, checksum: checksum(state) });
+      fs.writeFileSync(temp, payload, { flag: 'wx', mode: 0o600, flush: true });
+      fs.renameSync(temp, path.join(this.dir, 'schedule.json'));
+    } finally { fs.rmSync(temp, { force: true }); }
+  }
+
+  loadSchedule() {
+    const file = path.join(this.dir, 'schedule.json');
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.nlink !== 1 || (stat.mode & 0o077) || stat.size > 1024 * 1024) {
+      throw new Error('Invalid schedule');
+    }
+    const { checksum: saved, ...state } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (state.runId !== this.runId || checksum(state) !== saved) throw new Error('Corrupt schedule');
+    return state;
+  }
+
+  saveSummary(record) {
+    this.#saveDecision(record, 'summary.json');
+  }
+
   saveCycle(record, reconciled = false) {
-    const name = reconciled ? 'reconciliation.json' : 'cycle.json';
+    this.#saveDecision(record, reconciled ? 'reconciliation.json' : 'cycle.json');
+  }
+
+  #saveDecision(record, name) {
     const file = path.join(this.dir, name);
     const stat = fs.lstatSync(file, { throwIfNoEntry: false });
     const payload = JSON.stringify(record);

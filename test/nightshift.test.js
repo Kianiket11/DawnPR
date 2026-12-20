@@ -6,10 +6,14 @@ import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { githubFixture } from '../test-support/github-publishing.js';
+import { monitoringFixture, runs } from '../test-support/monitoring.js';
+import { monitorPublications } from '../src/adapters/monitoring.js';
 import { startNightshift, resumeNightshift } from '../src/workflow/nightshift.js';
 import { FindingHistory } from '../src/workflow/history.js';
 import { WorkflowPersistence } from '../src/workflow/persistence.js';
 import { main } from '../scripts/nightshift.js';
+import { main as overnightCli } from '../scripts/overnight.js';
+import { startOvernight, resumeOvernight } from '../src/workflow/overnight.js';
 
 const repository = 'Kianiket11/DawnPR-Sandbox';
 const projectKey = 'Kianiket11_DawnPR-Sandbox';
@@ -246,4 +250,477 @@ test('missing verification evidence after parent interruption cannot trigger ano
   assert.equal((await resumeNightshift(options)).status, 'reconciliation_required');
   assert.equal(calls.regression, 2);
   assert.equal(server.writes.length, 0);
+});
+
+// Simulated time only. Every discovery still runs through Omega and the offline provider doubles.
+function overnight(t, overrides = {}) {
+  const setup = fixture(t);
+  const startedAt = Date.parse('2026-01-01T00:00:00Z');
+  let time = startedAt;
+  const waits = [];
+  const advance = ms => { time += ms; };
+  const options = { ...setup.options, publish: false, durationMs: 3600000, intervalMs: 900000, maxAttempts: 3,
+    now: () => time, sleep: async ms => { waits.push(ms); advance(ms); }, ...overrides };
+  const log = join(setup.dir, 'activity.jsonl');
+  const events = () => fs.readFileSync(log, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+  const cycles = () => events().filter(event => event.type === 'cycle_completed');
+  return { ...setup, options, startedAt, advance, waits, events, cycles, log };
+}
+
+test('overnight: sequential attempts then genuine read-only monitoring until the absolute deadline', async t => {
+  const { options, calls, issues, events, cycles, waits, dir, log } = overnight(t, { maxAttempts: 2 });
+  issues.push({ ...issue, key: 'second' }, { ...issue, key: 'third' });
+  const result = await startOvernight(options);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.elapsedMs, 3600000);
+  assert.deepEqual(waits, [900000, 900000, 900000, 900000]);
+  assert.equal(result.completedCycles, 4);
+  assert.deepEqual(result.usage, { attempts: 2, usdMicros: 1800, tokens: 84 });
+  assert.deepEqual(cycles().map(c => c.status), ['verified', 'verified', 'planned', 'planned']);
+  assert.deepEqual(cycles().map(c => c.stages.planning.eligibleCount), [3, 2, 1, 1]);
+  assert.ok(cycles().every(c => c.stages.planning.totalDiscovered === 3));
+  assert.equal(calls.repair, 2);
+  assert.equal(calls.regression, 4);
+  assert.equal(calls.sonar, 40);
+  assert.equal(events().at(-1).reason, 'deadline');
+  assert.equal(events().filter(event => event.stage === 'planning' && event.childRunId).length, 4);
+  assert.equal(cycles().at(-1).budgetDecision, 'ATTEMPT_LIMIT');
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(dir, 'summary.json'))), result);
+  const before = fs.readFileSync(log, 'utf8');
+  assert.doesNotMatch(before, /private-|raw-response|provider-diagnostic|Address exactly one finding/);
+  assert.deepEqual(await resumeOvernight(options), result);
+  assert.equal(fs.readFileSync(log, 'utf8'), before);
+});
+
+test('overnight: failed invocations consume budget, report overshoot and suspend on missing usage', async t => {
+  for (const [usage, limits, decision] of [
+    [success.usage, { maxUsdMicros: 800, maxTokens: 40 }, 'SPENDING_LIMIT'],
+    [success.usage, { maxTokens: 42 }, 'TOKEN_LIMIT'],
+    [{ total_tokens: 8 }, { maxUsdMicros: 100 }, 'UNKNOWN_COST'],
+    [{ estimated_usd_micros: 7 }, { maxTokens: 100 }, 'UNKNOWN_TOKENS']
+  ]) {
+    const { options, issues, cycles } = overnight(t, { ...limits, durationMs: 1800000 });
+    issues.push({ ...issue, key: 'second' });
+    let calls = 0;
+    const result = await startOvernight({ ...options, tirion: async () => {
+      calls++;
+      return { success: false, reason: 'not_found', durationMs: 1, workspaceMayHaveChanged: false, usage };
+    } });
+    assert.equal(calls, 1);
+    assert.equal(result.usage.attempts, 1);
+    assert.equal(result.usage.usdMicros, usage.estimated_usd_micros ?? null);
+    assert.equal(result.usage.tokens, usage.total_tokens ?? null);
+    assert.deepEqual(cycles().map(c => c.status), ['failed', 'planned']);
+    assert.equal(cycles()[1].budgetDecision, decision);
+    if (limits.maxUsdMicros === 800) {
+      assert.deepEqual(cycles()[0].overshoot, { usdMicros: 100, tokens: 2 });
+      assert.equal(result.overshoot.usdMicros, 100);
+    }
+  }
+});
+
+test('overnight: exhausted findings keep polling; rate limits delay subsequent discovery', async t => {
+  const { options, calls, server, waits, issues, cycles, events } = overnight(t, { intervalMs: 10000, durationMs: 75000 });
+  issues.length = 0;
+  server.before = () => {
+    server.before = undefined;
+    return new Response('private-diagnostic', { status: 429, headers: { 'retry-after': '50' } });
+  };
+  const result = await startOvernight(options);
+  assert.deepEqual(waits, [50000, 10000, 10000, 5000]);
+  assert.equal(events().filter(event => event.type === 'rate_limit').length, 1);
+  assert.equal(cycles()[0].backoffMs, 20000);
+  assert.deepEqual(cycles().slice(1).map(event => event.status), Array(3).fill('no_eligible_findings'));
+  assert.equal(calls.sonar, 12);
+  assert.equal(result.usage.attempts, 0);
+  assert.equal(calls.repair, 0);
+});
+
+test('overnight: exclusive ownership and abort during idle stop cleanly without another discovery', async t => {
+  const controller = new AbortController();
+  const { options, calls, events } = overnight(t, { signal: controller.signal, maxAttempts: 0 });
+  options.sleep = async () => {
+    await assert.rejects(resumeOvernight(options), { code: 'DAWNPR_RECOVERY_CONFLICT' });
+    controller.abort('private-cancellation');
+    throw new Error('private-abort');
+  };
+  const result = await startOvernight(options);
+  assert.equal(result.stopReason, 'cancelled');
+  assert.equal(calls.repair, 0);
+  assert.equal(calls.sonar, 4);
+  assert.equal(events().at(-1).type, 'stopped');
+  assert.doesNotMatch(JSON.stringify(events()), /private-/);
+});
+
+test('overnight: restart preserves deadline, idle cursor, budget and a partially appended activity line', async t => {
+  const { options, startedAt, log, advance, waits, calls, issues, events } = overnight(t, { maxAttempts: 1 });
+  issues.push({ ...issue, key: 'later' });
+  await assert.rejects(startOvernight({ ...options, sleep: async () => { throw new Error('interrupt'); } }), /interrupt/);
+  const before = fs.readFileSync(log);
+  fs.truncateSync(log, before.length - 10);
+  advance(600000);
+  await assert.rejects(resumeOvernight({ ...options, durationMs: 7200000 }));
+  await assert.rejects(resumeOvernight({ ...options, maxAttempts: 3 }));
+  await assert.rejects(resumeOvernight({ ...options, publish: true }));
+  const result = await resumeOvernight(options);
+  assert.equal(result.startedAt, startedAt);
+  assert.equal(result.deadline, startedAt + 3600000);
+  assert.equal(result.usage.attempts, 1);
+  assert.equal(result.usage.tokens, 42);
+  assert.equal(calls.repair, 1);
+  assert.deepEqual(waits, [300000, 900000, 900000, 900000]);
+  assert.ok(fs.readFileSync(log).subarray(0, before.length).equals(before));
+  assert.equal(events().filter(event => event.type === 'resumed').length, 1);
+  fs.appendFileSync(log, 'corrupt');
+  await assert.rejects(resumeOvernight(options));
+});
+
+test('overnight: resume interrupted Omega child without repeating or charging the same invocation twice', async t => {
+  const { options, calls, cycles, server, dir } = overnight(t, { publish: true, durationMs: 1800000 });
+  const original = WorkflowPersistence.prototype.saveCheckpoint;
+  const mock = t.mock.method(WorkflowPersistence.prototype, 'saveCheckpoint', function (snapshot, ...args) {
+    if (this.runId.startsWith('cycle-') && snapshot.completedNodeIds.includes('repair')) throw new Error('interrupt');
+    return original.call(this, snapshot, ...args);
+  });
+  await assert.rejects(startOvernight(options));
+  mock.mock.restore();
+  const state = JSON.parse(fs.readFileSync(join(dir, 'schedule.json')));
+  assert.equal(state.usage.attempts, 1);
+  assert.equal(state.active.usage.total_tokens, 42);
+  await assert.rejects(resumeNightshift({ ...options, runId: state.active.runId }));
+  const result = await resumeOvernight(options);
+  assert.deepEqual(result.usage, { attempts: 1, usdMicros: 900, tokens: 42 });
+  assert.equal(result.publications, 1);
+  assert.deepEqual(cycles()[0].recovery.reused, ['repair']);
+  assert.equal(calls.repair, 1);
+  assert.equal(calls.regression, 2);
+  assert.equal(server.writes.length, 6);
+  assert.equal(cycles()[1].status, 'no_eligible_findings');
+});
+
+test('overnight: recover the completed cycle after the deadline without launching more work', async t => {
+  const { options, advance, calls, server, cycles } = overnight(t);
+  const original = WorkflowPersistence.prototype.saveSchedule;
+  const mock = t.mock.method(WorkflowPersistence.prototype, 'saveSchedule', function (state) {
+    if (state.log.event.type === 'cycle_completed') throw new Error('interrupted before schedule commit');
+    return original.call(this, state);
+  });
+  await assert.rejects(startOvernight(options), /interrupted before schedule commit/);
+  mock.mock.restore();
+  advance(options.durationMs + 1000);
+  const requests = server.calls.length;
+  const result = await resumeOvernight(options);
+  assert.equal(result.elapsedMs, options.durationMs + 1000);
+  assert.equal(result.stopReason, 'deadline');
+  assert.equal(result.completedCycles, 1);
+  assert.equal(cycles().length, 1);
+  assert.equal(result.usage.attempts, 1);
+  assert.equal(server.calls.length, requests);
+  assert.equal(calls.regression, 2);
+  assert.equal(calls.repair, 1);
+});
+
+test('overnight: unreadable active child requires reconciliation instead of replacement', async t => {
+  const { options, calls } = overnight(t);
+  const mock = t.mock.method(WorkflowPersistence.prototype, 'saveCheckpoint', () => { throw new Error('interruption'); });
+  await assert.rejects(startOvernight(options));
+  mock.mock.restore();
+  const result = await resumeOvernight(options);
+  assert.equal(result.status, 'reconciliation_required');
+  assert.ok(result.active.runId);
+  assert.equal(result.completedCycles, 0);
+  assert.equal(calls.repair, 0);
+});
+
+test('overnight: deadline during discovery prevents new repairs, ambiguity stops the schedule', async t => {
+  const { options, advance, calls } = overnight(t);
+  const fetch = options.fetchImpl;
+  let reads = 0;
+  const result = await startOvernight({ ...options, fetchImpl(url, init) {
+    const response = fetch(url, init);
+    if (++reads === 6) advance(options.durationMs);
+    return response;
+  } });
+  assert.equal(calls.repair, 0);
+  assert.equal(result.stopReason, 'deadline');
+  const second = overnight(t);
+  const stopped = await startOvernight({ ...second.options, tirion: async ({ workspace }) => {
+    t.after(() => fs.rmSync(dirname(workspace), { recursive: true, force: true }));
+    throw new Error('private-diagnostic');
+  } });
+  assert.equal(stopped.status, 'reconciliation_required');
+  assert.equal(stopped.usage.attempts, 1);
+  assert.equal(stopped.usage.usdMicros, null);
+  assert.equal(second.waits.length, 0);
+  assert.equal(second.server.writes.length, 0);
+});
+
+test('overnight CLI guards permissions, parses units and resumes without widening limits', async t => {
+  const { options, args } = overnight(t);
+  const logs = [];
+  const cli = (argv, env = options.env) => overnightCli(argv, { ...options, env,
+    output: { log: text => logs.push(text), error: text => logs.push(text) } });
+  assert.equal(await cli(args), 2);
+  assert.equal(await cli([...args, '--execute', '--publish'], {}), 2);
+  assert.equal(await cli([...args, '--execute', '--interval', '0']), 2);
+  assert.equal(await cli([...args, '--execute', '--max-tokens', '10m']), 2);
+  assert.equal(await cli([...args, '--execute', '--max-attempts', '0', '--duration', '1m', '--interval', '60',
+    '--max-usd-micros', '200', '--max-tokens', '42']), 0);
+  const result = JSON.parse(logs.at(-1));
+  assert.equal(result.elapsedMs, 60000);
+  const resume = ['--repo', options.repo, '--resume', result.runId, '--execute'];
+  assert.equal(await cli([...resume, '--publish']), 1);
+  assert.equal(await cli(resume), 0);
+  assert.doesNotMatch(logs.join(' '), /private-/);
+  const script = fileURLToPath(new URL('../scripts/overnight.js', import.meta.url));
+  assert.equal(spawnSync(process.execPath, [script, '--publish'], { cwd: options.repo }).status, 2);
+});
+
+test('monitoring: new publication and subsequent exhausted cycles use pinned GETs only', async t => {
+  const setup = overnight(t, { publish: true, maxAttempts: 1, durationMs: 1800000 });
+  const { options, calls, events, server, log, dir } = setup;
+  const monitor = monitoringFixture(setup);
+  const result = await startOvernight(options);
+  assert.equal(calls.repair, 1);
+  assert.equal(server.writes.length, 6);
+  assert.equal(result.outcomes.cycles.no_eligible_findings, 1);
+  assert.equal(result.monitoring.observations, 2);
+  assert.deepEqual(result.monitoring.github, { passed: 2 });
+  assert.deepEqual(result.monitoring.sonar, { passed: 2 });
+  const [latest] = result.monitoring.latest;
+  assert.equal(latest.expectedCommit, server.head);
+  assert.equal(latest.intervalMs, options.intervalMs);
+  assert.equal(latest.github.workflows[0].runId, 17);
+  assert.equal(latest.sonar.gateStatus, 'OK');
+  assert.equal(latest.mainResolution, 'unverified');
+  assert.equal(events().filter(e => e.type === 'pr_observed').length, 2);
+  assert.deepEqual(monitor.calls.map(c => c.kind), ['pr', 'github', 'sonar', 'pr', 'github', 'sonar']);
+  for (const { url, init, kind } of monitor.calls) {
+    assert.equal(init.method, 'GET');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.headers.Authorization, `Bearer ${kind === 'sonar' ? options.env.SONARQUBE_TOKEN : options.env.GITHUB_TOKEN}`);
+    if (kind === 'github') assert.equal(url.searchParams.get('head_sha'), server.head);
+    if (kind === 'sonar') assert.deepEqual(Object.fromEntries(url.searchParams), { projectKey, pullRequest: '7' });
+  }
+  for (const path of [log, join(dir, 'schedule.json'), join(dir, 'summary.json')]) {
+    assert.doesNotMatch(fs.readFileSync(path, 'utf8'), /private-|Bearer|authorization|provider-diagnostic|raw-response/);
+    assert.equal(fs.statSync(path).mode & 0o077, 0);
+  }
+});
+
+async function historical(t, overrides = {}) {
+  const setup = overnight(t, { maxAttempts: 0, ...overrides });
+  const result = await startNightshift({ ...setup.options, runId: 'prior', publish: true });
+  assert.equal(result.status, 'published');
+  setup.issues.push({ ...issue, key: 'other' });
+  const monitor = monitoringFixture(setup);
+  const { options } = setup;
+  async function observe() {
+    const observed = [];
+    const sweep = await monitorPublications({ ...options, deadline: options.now() + 60000,
+      limited: () => false, alreadyObserved: () => false, onObservation: item => observed.push(item) });
+    assert.equal(sweep.targets, 1);
+    return observed[0];
+  }
+  return { ...setup, ...monitor, observe, publication: result.publicationRunId };
+}
+
+test('monitoring: historical publication requires intact evidence and exact PR identity', async t => {
+  const { options, observe, overrides, calls, publication, server } = await historical(t);
+  for (const merged of [false, true]) {
+    overrides.pr = ({ pr }) => Response.json({ ...pr, state: 'closed', merged });
+    assert.equal((await observe()).pr.state, merged ? 'merged' : 'closed');
+  }
+  const before = calls.length;
+  for (const change of [pr => ({ number: 8 }), pr => ({ base: { ...pr.base, repo: { full_name: 'elsewhere/project' } } }),
+    pr => ({ head: { ...pr.head, ref: 'main' } }), pr => ({ head: { ...pr.head, sha: 'a'.repeat(40) } })]) {
+    overrides.pr = ({ pr }) => Response.json({ ...pr, ...change(pr) });
+    const result = await observe();
+    assert.equal(result.github.status, 'stale');
+    assert.equal(result.sonar.status, 'stale');
+  }
+  assert.equal(calls.length, before + 4);
+  const sweep = await monitorPublications({ ...options, deadline: options.now(), limited: () => false, alreadyObserved: () => false });
+  assert.deepEqual(sweep.gaps, { DEADLINE: 1 });
+  fs.writeFileSync(join(options.storageDir, publication, 'publication.json'), '{}');
+  assert.equal(await observe(), undefined);
+  assert.equal(calls.length, before + 4);
+  assert.equal(server.writes.length, 6);
+});
+
+test('monitoring: Actions reruns and concurrent workflows are deterministic and revision-bound', async t => {
+  const { overrides, observe } = await historical(t);
+  for (const reverse of [false, true]) {
+    overrides.github = ({ run }) => {
+      const list = [{ ...run, conclusion: 'failure' }, { ...run, run_attempt: 2 },
+        { ...run, workflow_id: 1, id: 81, conclusion: 'cancelled' }, { ...run, run_number: 2, id: 3, conclusion: 'failure' }];
+      return runs(...(reverse ? list.reverse() : list));
+    };
+    const { github } = await observe();
+    assert.equal(github.status, 'cancelled');
+    assert.deepEqual(github.workflows.map(w => [w.workflowId, w.attempt, w.status]), [[1, 1, 'cancelled'], [2, 2, 'passed']]);
+  }
+  for (const [fields, status] of [[{ conclusion: 'failure' }, 'failed'], [{ status: 'queued', conclusion: null }, 'pending'],
+    [{ head_sha: 'e'.repeat(40) }, 'stale'], [{ pull_requests: [{ number: 87 }] }, 'unverified'],
+    [{ conclusion: 'private-diagnostic' }, 'unverified'], [{ run_attempt: 0 }, 'unverified']]) {
+    overrides.github = ({ run }) => runs({ ...run, ...fields });
+    assert.equal((await observe()).github.status, status);
+  }
+  overrides.github = () => runs();
+  assert.equal((await observe()).github.status, 'pending');
+  overrides.github = () => Response.json({ total_count: 101, workflow_runs: [] });
+  assert.equal((await observe()).github.status, 'unverified');
+  overrides.github = ({ run }) => runs(run, run);
+  assert.equal((await observe()).github.reason, 'DUPLICATE_RUN');
+  overrides.github = ({ run }) => runs(...Array.from({ length: 9 }, (_, i) => ({ ...run, workflow_id: i + 1 })));
+  assert.equal((await observe()).github.reason, 'WORKFLOW_LIMIT');
+
+  overrides.github = ({ run }) =>
+    runs({ ...run, path: '.github/workflows/unrelated.yml' });
+
+  assert.equal((await observe()).github.status, 'unverified');
+
+  overrides.github = ({ run }) =>
+    runs({ ...run, path: undefined });
+
+  assert.equal((await observe()).github.status, 'unverified');
+
+  overrides.github = ({ run }) => runs(
+    { ...run, conclusion: 'failure' },
+    {
+      ...run,
+      workflow_id: 99,
+      path: '.github/workflows/unrelated.yml'
+    }
+  );
+
+  assert.equal((await observe()).github.status, 'failed');
+});
+
+test('monitoring: PR gate needs its own revision and transport errors are not failed checks', async t => {
+  const { overrides, observe } = await historical(t);
+  for (const [fields, status] of [[{ status: 'ERROR' }, 'failed'], [{ revision: undefined }, 'unverified'],
+    [{ revision: 'b'.repeat(40) }, 'stale'], [{ projectKey: 'other' }, 'stale'], [{ pullRequest: '9' }, 'stale'],
+    [{ status: 'NONE' }, 'unverified'], [{ status: 'other' }, 'unverified']]) {
+    overrides.sonar = ({ gate }) => Response.json({ projectStatus: { ...gate, ...fields } });
+    const result = await observe();
+    assert.equal(result.sonar.status, status);
+    assert.equal(result.github.status, 'passed');
+  }
+  overrides.github = () => { throw new Error('private-transport'); };
+  overrides.sonar = () => new Response('private-body', { status: 404 });
+  const result = await observe();
+  assert.deepEqual(result.github, { status: 'unavailable', reason: 'TRANSPORT' });
+  assert.deepEqual(result.sonar, { status: 'unavailable', reason: 'NOT_FOUND' });
+  assert.doesNotMatch(JSON.stringify(result), /private-/);
+  overrides.github = () => new Response('private-diagnostic', { status: 503 });
+  overrides.sonar = ({ gate }) => Response.json({ projectStatus: { ...gate, revision: null } });
+  const retry = await observe();
+  assert.equal(retry.github.status, 'unavailable');
+  assert.equal(retry.sonar.status, 'unverified');
+  assert.equal(retry.sonar.gateStatus, 'OK');
+});
+
+test('monitoring: historical PRs continue after budget exhaustion, honoring both provider retry bounds', async t => {
+  const { options, calls, events, overrides, server, waits, startedAt } = await historical(t,
+    { intervalMs: 60000, durationMs: 150000 });
+  overrides.github = () => {
+    delete overrides.github;
+    return new Response('private-body', { status: 429, headers: { 'Retry-After': '90',
+      'X-RateLimit-Reset': String(startedAt / 1000 + 120) } });
+  };
+  const result = await startOvernight(options);
+  assert.deepEqual(waits, [120000, 30000]);
+  assert.equal(result.usage.attempts, 0);
+  assert.equal(result.publications, 0);
+  assert.equal(server.writes.length, 6);
+  assert.deepEqual(result.monitoring.github, { rate_limited: 1, passed: 1 });
+  assert.deepEqual(calls.map(c => c.kind), ['pr', 'github', 'pr', 'github', 'sonar']);
+  assert.equal(events().filter(e => e.type === 'rate_limit').length, 1);
+});
+
+test('monitoring: deadline and cancellation stop reads between providers', async t => {
+  const setup = await historical(t);
+  for (const abort of [false, true]) {
+    const controller = new AbortController();
+    setup.overrides.pr = ({ pr }) => {
+      if (abort) controller.abort('private-abort');
+      else setup.advance(setup.options.durationMs);
+      return Response.json(pr);
+    };
+    const result = await startOvernight({ ...setup.options, signal: controller.signal, runId: `stop-${abort}` });
+    assert.equal(result.stopReason, abort ? 'cancelled' : 'deadline');
+    assert.equal(result.monitoring.latest[0].github.status, abort ? 'cancelled' : 'unavailable');
+    assert.equal(result.usage.attempts, 0);
+  }
+  assert.deepEqual(setup.calls.map(call => call.kind), ['pr', 'pr']);
+});
+
+test('monitoring: restart preserves observations, records evidence gaps and never reopens a completed cycle', async t => {
+  const { options, calls, server, events, advance } = await historical(t, { durationMs: 900000 });
+  const original = WorkflowPersistence.prototype.saveSchedule;
+  const mock = t.mock.method(WorkflowPersistence.prototype, 'saveSchedule', function (state) {
+    if (state.log.event.type === 'monitoring_completed') throw new Error('power loss');
+    return original.call(this, state);
+  });
+  await assert.rejects(startOvernight(options), /power loss/);
+  mock.mock.restore();
+  advance(300000);
+  const before = server.calls.length;
+  const result = await resumeOvernight(options);
+  assert.equal(result.timing.restarts, 1);
+  assert.equal(result.timing.unobservedMs, 300000);
+  assert.equal(result.timing.downtimeMs, null);
+  assert.equal(result.timing.workWindowMs, 0);
+  assert.equal(result.timing.idleWindowMs, 600000);
+  assert.equal(result.elapsedMs, 900000);
+  assert.equal(result.completedCycles, 1);
+  assert.equal(result.monitoring.observations, 1);
+  assert.equal(events().filter(event => event.type === 'pr_observed').length, 1);
+  assert.equal(events().find(event => event.type === 'resumed').gap.unobservedMs, 300000);
+  assert.equal(calls.length, 3);
+  assert.equal(server.calls.length, before);
+});
+
+test('overnight token accounting: explicit totals, fallback without cache or reasoning duplication and unknown usage', async t => {
+  const partial = { input_tokens: 29664, output_tokens: 188, cached_input_tokens: 20992 };
+  for (const [usage, expected] of [[partial, 29852], [{ ...partial, reasoning_tokens: 100 }, 29852],
+    [{ ...partial, total_tokens: 71 }, 71], [{ ...partial, total_tokens: 0 }, 0],
+    [{ input_tokens: 0, output_tokens: 0 }, 0], [undefined, null], [{ total_tokens: -1 }, null],
+    [{ input_tokens: 2, output_tokens: '3' }, null], [{ input_tokens: Number.MAX_SAFE_INTEGER, output_tokens: 1 }, null]]) {
+    const { options, cycles } = overnight(t, { durationMs: 60000, maxTokens: 30000 });
+    const result = await startOvernight({ ...options, tirion: async () => ({ ...success, usage }) });
+    assert.equal(result.usage.tokens, expected);
+    assert.equal(cycles()[0].budgetDecision, expected === null ? 'UNKNOWN_TOKENS' : null);
+    assert.equal(result.overshoot, undefined);
+  }
+});
+test('overnight: excessive wake delay records an evidence gap without extending the deadline', async t => {
+  const { options, advance, events, calls } = overnight(t, {
+    durationMs: 900000,
+    intervalMs: 900000,
+    maxAttempts: 1
+  });
+
+  // Simulate a scheduled 15-minute wait followed by
+  // an additional 10 minutes of machine suspension.
+  options.sleep = async ms => {
+    advance(ms + 600000);
+  };
+
+  const result = await startOvernight(options);
+
+  assert.equal(result.stopReason, 'deadline');
+  assert.equal(result.completedCycles, 1);
+  assert.equal(result.elapsedMs, 1500000);
+  assert.equal(result.timing.idleWindowMs, 900000);
+  assert.equal(result.timing.unobservedMs, 600000);
+  assert.equal(result.timing.maxWakeDelayMs, 600000);
+  assert.equal(result.timing.lateWakeups, 1);
+  assert.equal(result.timing.downtimeMs, null);
+  assert.equal(calls.repair, 1);
+
+  const gaps = events().filter(event => event.wakeGap);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].wakeGap.unobservedMs, 600000);
 });

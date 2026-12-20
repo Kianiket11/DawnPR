@@ -147,6 +147,12 @@ export class FindingHistory {
     });
   }
 
+  // A history row is an index, not proof of publication. The monitor also revalidates the files.
+  published() {
+    return this.#transaction((db, rows) => rows.filter(row => row.status === 'published')
+      .sort((a, b) => b.pullNumber - a.pullNumber));
+  }
+
   async importPublished() {
     const { publicationSnapshot } = await import('./publishing.js');
     const storageDir = dirname(dirname(this.path));
