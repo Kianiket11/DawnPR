@@ -10,6 +10,7 @@
     "plan": "node scripts/plan.js",
     "repair": "node scripts/repair.js",
     "verify": "node scripts/verify.js",
+    "publish:repair": "node scripts/publish.js",
     "demo:crash": "node src/workflow/crash-demo.js",
     "coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info"
   },

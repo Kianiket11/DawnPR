@@ -362,6 +362,29 @@ export function applyCandidate(workspace, bytes) {
   git(state.info.workspacePath, ['apply', '--whitespace=nowarn', '-'], { input: bytes, localOnly: true });
 }
 
+/** Reconstruct the exact Git objects from verified bytes in a disposable private clone. */
+export function publicationObjects(sourcePath, outcome, bytes) {
+  verifyLocalBaseline(sourcePath, outcome);
+  const workspace = createRepairWorkspace({ sourcePath, baselineCommit: outcome.baselineCommit });
+  try {
+    applyCandidate(workspace, bytes);
+    const result = inspectWorkspaceChanges({ workspace, policy: outcome });
+    const [path] = outcome.allowedPaths;
+    check(result.approved && result.changedFiles === 1 && Buffer.from(result.patch).equals(bytes)
+      && result.addedLines === outcome.policy.addedLines && result.deletedLines === outcome.policy.deletedLines);
+    const repo = workspace.workspacePath;
+    const read = (...args) => git(repo, args, { localOnly: true }).toString().trim();
+    const baseTree = read('rev-parse', 'HEAD^{tree}');
+    git(repo, ['apply', '--cached', '--whitespace=nowarn', '-'], { localOnly: true, input: bytes });
+    const tree = read('write-tree');
+    const oid = read('rev-parse', `:${path}`);
+    const content = git(repo, ['cat-file', 'blob', oid], { localOnly: true });
+    return { path, mode: stateFor(workspace).entries.get(path).mode, oid, content, tree, baseTree };
+  } finally {
+    cleanupRepairWorkspace(workspace);
+  }
+}
+
 /** Call after the editor has stopped. Only copied bytes enter the private diff repository. */
 export function inspectWorkspaceChanges({ workspace, policy }) {
   const state = stateFor(workspace);
