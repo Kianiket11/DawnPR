@@ -10,6 +10,10 @@ import { buildRepairPrompt } from '../src/workflow/repair-prompt.js';
 import { main } from '../scripts/repair.js';
 import { startVerification, recoverVerification } from '../src/workflow/verification.js';
 import { main as verifyCli } from '../scripts/verify.js';
+import { publishRepair } from '../src/adapters/publishing.js';
+import { startPublication } from '../src/workflow/publishing.js';
+import { main as publishCli } from '../scripts/publish.js';
+import { githubFixture } from '../test-support/github-publishing.js';
 
 const repository = 'Kianiket11/DawnPR-Sandbox';
 const projectKey = 'Kianiket11_DawnPR-Sandbox';
@@ -83,6 +87,301 @@ async function verificationFixture(t) {
   } };
   return { ...setup, verify, calls, patch: join(setup.dir, result.artifact.path) };
 }
+
+async function publishingFixture(t) {
+  const { verify, options, patch } = await verificationFixture(t);
+  const verification = await startVerification(verify);
+  const { repo, baselineCommit, runId, storageDir } = options;
+  edit(repo, changed);
+  git(repo, 'add', file);
+  const blob = git(repo, 'rev-parse', `:${file}`);
+  const tree = git(repo, 'write-tree');
+  git(repo, 'reset', '-q', 'HEAD', '--', file);
+  edit(repo, 'dirty source');
+  const server = githubFixture(repository, baselineCommit, blob, tree);
+  const token = 'private-publishing-token';
+  const publish = overrides => publishRepair({ repo, repository, runId, storageDir, token, fetchImpl: server.fetchImpl, ...overrides });
+  const publication = { repo, runId, storageDir, execute: true, env: { GITHUB_TOKEN: token }, fetchImpl: server.fetchImpl };
+  return { server, publish, verification, repo, token, patch, blob, publication };
+}
+
+test('publication status is read-only before and after publication', async t => {
+  const { publication, server, token } = await publishingFixture(t);
+  const logs = [];
+  const args = ['--repo', publication.repo, '--run-id', publication.runId];
+
+  const cli = extra => publishCli([...args, ...extra], {
+    ...publication,
+    output: {
+      log: line => logs.push(line),
+      error: line => logs.push(line)
+    }
+  });
+
+  // Status before publication must never initiate publishing.
+  assert.equal(await cli(['--status', '--json']), 0);
+  assert.equal(JSON.parse(logs.at(-1)).status, 'not_started');
+  assert.equal(server.calls.length, 0);
+  assert.equal(server.writes.length, 0);
+
+  const record = await startPublication(publication);
+  assert.equal(record.status, 'published');
+
+  const beforeCalls = server.calls.length;
+  const beforeWrites = server.writes.length;
+
+  // Status after publication must use GET requests only.
+  assert.equal(await cli(['--status', '--json']), 0);
+  const status = JSON.parse(logs.at(-1));
+
+  assert.equal(status.status, 'remote_confirmed');
+  assert.equal(status.commit, record.commit);
+  assert.equal(status.pullNumber, record.pullNumber);
+  assert.equal(status.pullUrl, record.pullUrl);
+  assert.equal(status.humanReviewRequired, true);
+
+  assert.ok(server.calls.length > beforeCalls);
+  assert.ok(server.calls.slice(beforeCalls).every(call => call.method === 'GET'));
+  assert.equal(server.writes.length, beforeWrites);
+  assert.ok(!JSON.stringify(logs).includes(token));
+});
+
+test('publication CLI rejects simultaneous status and execution', async t => {
+  const { publication, server } = await publishingFixture(t);
+  const args = [
+    '--repo', publication.repo,
+    '--run-id', publication.runId,
+    '--execute', '--status'
+  ];
+
+  const code = await publishCli(args, {
+    ...publication,
+    output: { log() {}, error() {} }
+  });
+
+  assert.equal(code, 2);
+  assert.equal(server.calls.length, 0);
+  assert.equal(server.writes.length, 0);
+});
+
+test('failed publication preflight permits a safe subsequent attempt', async t => {
+  const { publication, server } = await publishingFixture(t);
+  const originalBase = server.base;
+
+  server.base = '0'.repeat(40);
+
+  const rejected = await startPublication(publication);
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(server.writes.length, 0);
+
+  const dir = join(publication.storageDir, rejected.publicationRunId);
+  assert.equal(fs.existsSync(dir), false);
+
+  server.base = originalBase;
+
+  const result = await startPublication(publication);
+  assert.equal(result.status, 'published');
+  assert.equal(result.pullNumber, 7);
+  assert.equal(server.writes.length, 6);
+
+  const recovered = await startPublication(publication);
+  assert.deepEqual(recovered, result);
+  assert.equal(server.writes.length, 6);
+});
+
+test('native publication records intent before writes, excludes concurrent owners and reconciles duplicates', async t => {
+  const { publication, server, verification, token } = await publishingFixture(t);
+  const { storageDir, runId } = publication;
+  let intent, conflict;
+  server.before = async ({ method }) => {
+    if (method !== 'POST' || intent) return;
+    const name = fs.readdirSync(storageDir).find(entry => /^publish-[a-f0-9]{64}$/.test(entry));
+    intent = JSON.parse(fs.readFileSync(join(storageDir, name, 'checkpoint-0002.json')));
+    try { await startPublication(publication); } catch (error) { conflict = error.code; }
+  };
+  const record = await startPublication(publication);
+  assert.equal(record.status, 'published');
+  assert.equal(conflict, 'DAWNPR_RECOVERY_CONFLICT');
+  assert.equal(intent.workflowId, 'dawnpr-github-publication');
+  assert.deepEqual(intent.checkpoint.nextNodeIds, ['publish']);
+  assert.equal(intent.checkpoint.state.nodes.intent.content.patchSha256, record.patchSha256);
+  assert.equal(record.repairRunId, runId);
+  assert.equal(record.verificationRunId, verification.verificationRunId);
+  assert.equal(record.patchSha256, verification.patchSha256);
+  assert.equal(record.finding.issueKey, issue.key);
+  assert.equal(record.commit, server.head);
+  assert.equal(record.pullUrl, `https://github.com/${repository}/pull/7`);
+  const dir = join(storageDir, record.publicationRunId);
+  const path = join(dir, 'publication.json');
+  assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path)), record);
+  const before = server.calls.length;
+  assert.deepEqual(await startPublication(publication), record);
+  assert.ok(server.calls.length > before);
+  assert.ok(server.calls.slice(before).every(call => call.method === 'GET'));
+  for (const name of fs.readdirSync(dir)) {
+    const text = fs.readFileSync(join(dir, name), 'utf8');
+    assert.ok(!text.includes(token));
+    assert.doesNotMatch(text, /Bearer|dirty source|private-output/);
+  }
+  fs.writeFileSync(path, '{}');
+  assert.equal((await startPublication(publication)).status, 'reconciliation_required');
+  assert.equal(fs.readFileSync(path, 'utf8'), '{}');
+});
+
+test('publication recovers a lost PR response and an interrupted checkpoint with GET only', async t => {
+  const { publication, server } = await publishingFixture(t);
+  server.lose = '/pulls';
+  const result = await startPublication(publication);
+  assert.equal(result.status, 'published');
+  assert.equal(server.writes.length, 6);
+  const dir = join(publication.storageDir, result.publicationRunId);
+  for (const name of fs.readdirSync(dir)) {
+    if (!['checkpoint-0001.json', 'checkpoint-0002.json'].includes(name)) fs.unlinkSync(join(dir, name));
+  }
+  const before = server.calls.length;
+  assert.deepEqual(await startPublication(publication), result);
+  assert.ok(server.calls.slice(before).every(call => call.method === 'GET'));
+  fs.unlinkSync(join(dir, 'checkpoint-0002.json'));
+  assert.equal((await startPublication(publication)).status, 'reconciliation_required');
+  assert.equal(server.writes.length, 6);
+});
+
+test('publication never resumes incomplete writes or exposes transport diagnostics', async t => {
+  const { publication, server } = await publishingFixture(t);
+  server.lose = '/git/refs';
+  const first = await startPublication(publication);
+  assert.equal(first.status, 'reconciliation_required');
+  assert.equal((await startPublication(publication)).status, 'reconciliation_required');
+  assert.equal(server.writes.length, 1);
+  const dir = join(publication.storageDir, first.publicationRunId);
+  assert.ok(!fs.existsSync(join(dir, 'publication.json')));
+  for (const name of fs.readdirSync(dir)) assert.doesNotMatch(fs.readFileSync(join(dir, name), 'utf8'), /sensitive transport/);
+});
+
+test('publication rejects tampered verification or stale main before recording write intent', async t => {
+  for (const stale of [true, false]) {
+    const { publication, server, verification } = await publishingFixture(t);
+    if (stale) server.base = '0'.repeat(40);
+    else fs.writeFileSync(join(publication.storageDir, verification.verificationRunId, 'verification.json'), '{}');
+    const result = await startPublication(publication);
+    assert.equal(result.status, 'rejected');
+    assert.equal(server.writes.length, 0);
+  }
+});
+
+test('publication CLI guards credentials and execution, emits JSON and supports timeout', async t => {
+  const { publication, server, token } = await publishingFixture(t);
+  const logs = [];
+  const args = ['--repo', publication.repo, '--run-id', publication.runId];
+  const cli = (extra, env = publication.env) => publishCli([...args, ...extra], { ...publication, env,
+    output: { log: line => logs.push(line), error: line => logs.push(line) } });
+  assert.equal(await cli([]), 2);
+  assert.equal(await cli(['--execute'], {}), 2);
+  assert.equal(await cli(['--execute', `--token=${token}`]), 2);
+  assert.equal(await cli(['--execute', '--timeout', '301']), 2);
+  await assert.rejects(startPublication({ ...publication, execute: false }));
+  assert.equal(server.calls.length, 0);
+  assert.equal(await cli(['--execute', '--json']), 0);
+  assert.equal(JSON.parse(logs.at(-1)).status, 'published');
+  server.before = () => new Promise(() => {});
+  assert.equal(await cli(['--execute', '--timeout', '1']), 4);
+  server.before = undefined;
+  assert.equal(await cli(['--execute']), 0);
+  assert.equal(server.writes.length, 6);
+  assert.ok(!JSON.stringify(logs).includes(token));
+});
+
+test('publishing writes only the verified blob and tree, never main, then reconciles without writes', async t => {
+  const { server, publish, verification, repo, token, blob } = await publishingFixture(t);
+  const result = await publish();
+  assert.equal(result.pullNumber, 7);
+  assert.equal(result.humanReviewRequired, true);
+  assert.equal(result.reused, false);
+  assert.match(result.branch, /^dawnpr\/repair-[a-f0-9]{64}$/);
+  assert.deepEqual(server.writes.map(call => call.path), ['/git/refs', '/git/blobs', '/git/trees', '/git/commits',
+    `/git/refs/heads/${result.branch}`, '/pulls']);
+  const [ref, content, tree, commit, update, pull] = server.writes.map(call => call.body);
+  assert.deepEqual(ref, { ref: `refs/heads/${result.branch}`, sha: verification.baselineCommit });
+  assert.equal(Buffer.from(content.content, 'base64').toString(), changed);
+  assert.deepEqual(tree, { base_tree: git(repo, 'rev-parse', 'HEAD^{tree}'),
+    tree: [{ type: 'blob', path: file, mode: '100644', sha: blob }] });
+  assert.deepEqual(commit.parents, [verification.baselineCommit]);
+  assert.deepEqual(update, { sha: result.commit, force: false });
+  assert.equal(pull.base, 'main');
+  assert.equal(pull.head, result.branch);
+  for (const field of [issue.key, issue.rule, file, verification.baselineCommit, verification.patchSha256,
+    verification.repairRunId, verification.verificationRunId, 'Human review required', '2 candidate tests passed']) {
+    assert.ok(pull.body.includes(field));
+  }
+  assert.deepEqual(await publish(), { ...result, reused: true });
+  assert.equal(server.writes.length, 6);
+  for (const { url, init } of server.calls) {
+    assert.equal(url.origin, 'https://api.github.com');
+    assert.ok(url.pathname.startsWith(`/repos/${repository}/`));
+    assert.equal(init.headers.Authorization, `Bearer ${token}`);
+    assert.equal(init.redirect, 'error');
+    assert.ok(!`${url}${init.body}`.includes(token));
+  }
+  assert.equal(fs.readFileSync(join(repo, file), 'utf8'), 'dirty source');
+});
+
+test('publishing refuses stale main, unauthorized targets, missing auth and changed evidence', async t => {
+  const { server, publish, patch } = await publishingFixture(t);
+  for (const override of [{ token: undefined }, { token: ' ' }, { repository: 'other/repo' }, { branch: 'dev' },
+    { host: 'https://other.invalid' }, { command: 'git push' }]) await assert.rejects(publish(override));
+  assert.equal(server.calls.length, 0);
+  server.base = '0'.repeat(40);
+  await assert.rejects(publish(), { code: 'STALE_BASELINE' });
+  fs.appendFileSync(patch, 'tamper');
+  await assert.rejects(publish(), { code: 'INVALID_EVIDENCE' });
+  assert.equal(server.writes.length, 0);
+});
+
+test('partial publication reconciles branch, commit and PR after lost responses without blind retries', async t => {
+  const { server, publish } = await publishingFixture(t);
+  server.lose = '/git/refs';
+  await assert.rejects(publish(), { code: 'AMBIGUOUS_WRITE' });
+  assert.equal(server.writes.length, 1);
+  server.lose = `/git/${server.ref}`;
+  await assert.rejects(publish(), { code: 'AMBIGUOUS_WRITE' });
+  assert.equal(server.writes.length, 5);
+  server.lose = '/pulls';
+  await assert.rejects(publish(), { code: 'AMBIGUOUS_WRITE' });
+  assert.equal(server.writes.length, 6);
+  assert.equal((await publish()).reused, true);
+  assert.equal(server.writes.length, 6);
+});
+
+test('conflicting commits and changed or closed pull requests cannot be overwritten', async t => {
+  const { server, publish } = await publishingFixture(t);
+  await publish();
+  const { tree } = server.commit;
+  server.commit.tree = { sha: 'd'.repeat(40) };
+  await assert.rejects(publish(), { code: 'PUBLICATION_CONFLICT' });
+  server.commit.tree = tree;
+  server.pulls[0].state = 'closed';
+  await assert.rejects(publish(), { code: 'PUBLICATION_CONFLICT' });
+  server.head = server.base;
+  await assert.rejects(publish(), { code: 'PUBLICATION_CONFLICT' });
+  assert.equal(server.writes.length, 6);
+});
+
+test('publishing sanitizes write failures, authentication errors, timeouts and cancellation', async t => {
+  const { server, publish, token } = await publishingFixture(t);
+  for (const status of [401, 403, 500]) {
+    server.before = ({ method }) => method === 'POST' ? new Response(token, { status }) : null;
+    await assert.rejects(publish(), error => {
+      assert.equal(error.code, status === 500 ? 'AMBIGUOUS_WRITE' : `HTTP_${status}`);
+      assert.ok(!error.stack.includes(token));
+      return true;
+    });
+  }
+  server.before = () => new Promise(() => {});
+  await assert.rejects(publish({ timeout: 10 }), { code: 'TIMEOUT' });
+  await assert.rejects(publish({ signal: AbortSignal.abort(token) }), { code: 'CANCELLED' });
+  assert.equal(server.writes.length, 3);
+});
 
 test('verification consumes pinned bytes in independent clones and publishes separate native evidence once', async t => {
   const { verify, calls, patch, checkpoints, invocations } = await verificationFixture(t);

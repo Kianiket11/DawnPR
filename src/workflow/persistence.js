@@ -118,6 +118,12 @@ export class WorkflowPersistence {
     return { path: patchName, sha256: patchDigest(patch) };
   }
 
+  savePublication(record) {
+    const payload = JSON.stringify(record);
+    if (Buffer.byteLength(payload) > 65536) throw new Error('Invalid publication record');
+    publish(this.dir, 'publication.json', payload);
+  }
+
   saveVerification(record) {
     const payload = JSON.stringify(record);
     if (Buffer.byteLength(payload) > 65536) throw new Error('Invalid verification record');

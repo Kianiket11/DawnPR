@@ -18,12 +18,19 @@ export function jsonClient(service, { host, token, timeout = 15000, signal, fetc
     throw new TypeError(`Invalid ${service} options`);
   }
   const error = (code, message) => new ProviderError(service, code, message);
-  return async (path, params = {}) => {
+  return async (path, params = {}, { method = 'GET', body } = {}) => {
     const url = new URL(path, host);
     if (url.origin !== new URL(host).origin) throw new TypeError('Invalid provider origin');
     url.search = new URLSearchParams(params);
     const headers = { Accept: 'application/json' };
     if (token !== undefined) headers.Authorization = `Bearer ${token}`;
+    const init = { method, headers, redirect: 'error' };
+    if (method !== 'GET') {
+      if (!token || !['POST', 'PATCH'].includes(method)) throw error('AUTH_REQUIRED', 'authenticated write required');
+      init.body = JSON.stringify(body);
+      if (Buffer.byteLength(init.body) > 6 * 1024 * 1024) throw error('SIZE_LIMIT', 'request too large');
+      headers['Content-Type'] = 'application/json';
+    }
     const controller = new AbortController();
     const cancel = () => controller.abort(error('CANCELLED', 'request cancelled'));
     if (signal?.aborted) cancel();
@@ -34,7 +41,7 @@ export function jsonClient(service, { host, token, timeout = 15000, signal, fetc
       controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
     });
     try {
-      const request = readResponse(fetchImpl, url, { method: 'GET', headers, redirect: 'error', signal: controller.signal }, error);
+      const request = readResponse(fetchImpl, url, { ...init, signal: controller.signal }, error);
       return await Promise.race([request, stopped]);
     } catch (failure) {
       if (controller.signal.aborted) throw controller.signal.reason;
@@ -52,7 +59,7 @@ async function readResponse(fetchImpl, url, init, error) {
   const { status, body, headers, redirected } = await fetchImpl(url, init);
   if (redirected || (status >= 300 && status < 400)) throw error('REDIRECT', 'redirect rejected');
   if (!Number.isInteger(status) || status < 100 || status > 599) throw error('INVALID_RESPONSE', 'malformed response');
-  if (status !== 200) throw error(`HTTP_${status}`, `HTTP ${status}`);
+  if (status !== (init.method === 'POST' ? 201 : 200)) throw error(`HTTP_${status}`, `HTTP ${status}`);
   if (typeof body?.getReader !== 'function') throw error('INVALID_RESPONSE', 'malformed response');
   const tooLarge = error('SIZE_LIMIT', 'response too large');
   if (Number(headers.get('content-length')) > maxBytes) throw tooLarge;
