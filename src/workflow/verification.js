@@ -7,6 +7,7 @@ import { isolatedExecutor } from '../adapters/regression.js';
 import { applyCandidate, baselineSource, cleanupRepairWorkspace, createRepairWorkspace,
   inspectWorkspaceChanges, verifyLocalBaseline } from '../workspace/repository.js';
 import { discoverRepairPlan, ensureSeparateStorage, targetInput } from './planning.js';
+import { existingHistory } from './history.js';
 import { WorkflowPersistence } from './persistence.js';
 import { readCompletedCandidate } from './repair.js';
 
@@ -64,7 +65,7 @@ function inspect(workspace, plan, bytes, expected) {
   return isDeepStrictEqual(policy, expected) ? policy : null;
 }
 
-function session(options, repo, store) {
+function session(options, repo, store, history, owner) {
   const { runId, storageDir, signal, timeout = 120000, executor = isolatedExecutor(process.env.DAWNPR_VERIFY_IMAGE) } = options;
   const workspaces = {};
   const cleanup = { baseline: 'not_created', candidate: 'not_created' };
@@ -79,7 +80,12 @@ function session(options, repo, store) {
       const { repository, projectKey, branch, baselineCommit } = outcome;
       const request = { ...options, repository, projectKey, branch, baselineCommit, timeout: Math.min(timeout, 15000) };
       const target = targetInput(request);
-      const plan = await discoverRepairPlan(repo, target, request);
+      if (owner && owner.attemptId !== outcome.attemptId) return reject('INVALID_EVIDENCE');
+      const plan = await discoverRepairPlan(
+  repo, target, request,
+  owner ? history : undefined,
+  owner ? { owner } : undefined
+);
       if (!isDeepStrictEqual(plan.analysis, outcome.analysis) || !isDeepStrictEqual(plan.selectedFinding, outcome.selectedFinding)
         || !isDeepStrictEqual(plan.allowedPaths, outcome.allowedPaths) || plan.maxChangedLines !== outcome.maxChangedLines
         || [options.githubToken, options.sonarToken].some(value => value && JSON.stringify(plan).includes(value))) {
@@ -170,7 +176,11 @@ function uncertain(store, runId) {
 // One deterministic verification ID per repair. A missing final record is never permission to replay.
 export async function recoverVerification({ storageDir, runId }) {
   const store = storage(storageDir, runId);
-  return store.withOwnership(() => {
+  return store.withOwnership(() => verificationSnapshot(storageDir, runId));
+}
+
+export function verificationSnapshot(storageDir, runId) {
+    const store = storage(storageDir, runId);
     try {
       const { input, checkpoint } = store.loadCheckpoint();
       const path = join(store.dir, 'verification.json');
@@ -185,7 +195,6 @@ export async function recoverVerification({ storageDir, runId }) {
       // A partial publication, damaged record or interrupted node requires manual reconciliation.
     }
     return uncertain(store, runId);
-  });
 }
 
 export async function startVerification(options) {
@@ -199,7 +208,10 @@ export async function startVerification(options) {
   if (fs.existsSync(store.dir)) return recoverVerification(options);
   return store.withOwnership(async () => {
     const input = { repairRunId: runId, verificationRunId: store.runId };
-    const attempt = session(options, repo, store);
+    const history = existingHistory(storageDir);
+    const owner = history?.get(runId);
+    if (owner && owner.status !== 'candidate') return uncertain(store, runId);
+    const attempt = session(options, repo, store, history, owner);
     const runner = new AgentWorkflowRunner({ durability: 'sync', maxConcurrency: 1, journal: false,
       onCheckpoint(checkpoint, context) { store.saveCheckpoint(checkpoint, context, input); }
     });
@@ -211,15 +223,20 @@ export async function startVerification(options) {
         }
       });
     }
+    let decision;
     try {
       const result = await runner.run(workflow, { input });
-      if (result.status !== 'succeeded') return uncertain(store, runId);
-      store.saveVerification(result.output.content);
-      return result.output.content;
+      if (result.status === 'succeeded') {
+        store.saveVerification(result.output.content);
+        decision = result.output.content;
+      }
     } catch {
-      return uncertain(store, runId);
+      decision = uncertain(store, runId);
     } finally {
       attempt.close();
     }
+    decision ??= uncertain(store, runId);
+    if (owner) history.transition(owner, decision.status === 'regression_passed' ? 'verified' : decision.status, input);
+    return decision;
   }, { create: true });
 }

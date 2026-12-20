@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { AgentWorkflowRunner } from '@future-agi/omega-core';
-import { preparePublication } from '../adapters/publishing.js';
+import { preparePublication, publicationEvidence } from '../adapters/publishing.js';
+import { candidateSnapshot } from './repair.js';
+import { verificationSnapshot } from './verification.js';
+import { existingHistory } from './history.js';
 import { ensureSeparateStorage } from './planning.js';
 import { WorkflowPersistence } from './persistence.js';
 
@@ -31,6 +34,34 @@ function priorIntent(store, input) {
     throw new Error('Missing durable intent');
   }
   return intent.content;
+}
+
+// Offline import never takes workflow ownership: even creating a lock sidecar would alter old storage.
+export function publicationSnapshot(storageDir, publicationRunId) {
+  const store = new WorkflowPersistence(storageDir, publicationRunId, workflow);
+  const { checkpoint, input } = store.loadCheckpoint();
+  const runId = input.repairRunId;
+  const expected = { publicationRunId, repairRunId: runId };
+  const { outcome, bytes } = candidateSnapshot(storageDir, runId);
+  const verification = verificationSnapshot(storageDir, runId);
+  const evidence = publicationEvidence(outcome, bytes, verification);
+  const intent = { ...expected, ...evidence };
+  const { nodes } = checkpoint.state;
+  const { commit, pullNumber, pullUrl } = nodes.confirm.content;
+  const record = { schemaVersion: 1, ...intent, commit, pullNumber, pullUrl,
+    status: 'published', humanReviewRequired: true };
+  if (publicationRunId !== `publish-${createHash('sha256').update(runId).digest('hex')}`
+    || checkpoint.phase !== 'finished' || checkpoint.nextNodeIds.length
+    || !stages.every(stage => checkpoint.completedNodeIds.includes(stage))
+    || !isDeepStrictEqual(input, expected) || !isDeepStrictEqual(priorIntent(store, expected), intent)
+    || !isDeepStrictEqual(nodes.intent.content, intent) || !isDeepStrictEqual(nodes.validate.content, evidence)
+    || !isDeepStrictEqual(nodes.finalize.content, record) || !/^[a-f0-9]{40}$/.test(commit)
+    || commit === outcome.baselineCommit) throw new Error('Invalid publication evidence');
+  const path = join(store.dir, 'publication.json');
+  const stat = fs.lstatSync(path);
+  if (!stat.isFile() || stat.nlink !== 1 || stat.size > 65536 || (stat.mode & 0o077)
+    || !isDeepStrictEqual(JSON.parse(fs.readFileSync(path, 'utf8')), record)) throw new Error('Invalid publication record');
+  return { outcome, record };
 }
 
 function finalize(store, record) {
@@ -175,7 +206,7 @@ export async function publicationStatus({
   });
 }
 
-export async function startPublication({ repo, runId, storageDir = 'runs', execute, env = process.env,
+export async function startPublication({ repo, runId, storageDir = 'runs', execute, env = process.env, recoverOnly = false,
   timeout = 15000, fetchImpl, signal, repository = 'Kianiket11/DawnPR-Sandbox' }) {
   const token = env.GITHUB_TOKEN;
   if (execute !== true || typeof token !== 'string' || !/^[\x21-\x7e]+$/.test(token)
@@ -187,7 +218,12 @@ export async function startPublication({ repo, runId, storageDir = 'runs', execu
   const store = new WorkflowPersistence(storageDir, `publish-${id}`, workflow);
   if (runId.includes(token) || store.runId.includes(token)) throw new Error('Invalid publication identity');
   const request = { repo: source, repository, runId, storageDir, token, timeout, fetchImpl, signal };
+  const history = existingHistory(storageDir);
+  const owner = history?.get(runId);
   const recovering = fs.existsSync(store.dir);
+  if (!recovering && (recoverOnly || (owner && owner.status !== 'verified'))) {
+    return uncertain({ publicationRunId: store.runId, repairRunId: runId });
+  }
 
   if (!recovering) {
     try {
@@ -203,7 +239,11 @@ export async function startPublication({ repo, runId, storageDir = 'runs', execu
   }
 
   return store.withOwnership(
-    () => run(store, request, recovering),
+    async () => {
+      const result = await run(store, request, recovering);
+      if (owner?.status === 'verified' && result.status !== 'rejected') history.transition(owner, result.status, result);
+      return result;
+    },
     { create: !recovering }
   );
 }

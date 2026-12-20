@@ -118,6 +118,17 @@ export class WorkflowPersistence {
     return { path: patchName, sha256: patchDigest(patch) };
   }
 
+  saveCycle(record, reconciled = false) {
+    const name = reconciled ? 'reconciliation.json' : 'cycle.json';
+    const file = path.join(this.dir, name);
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    const payload = JSON.stringify(record);
+    if (Buffer.byteLength(payload) > 65536) throw new Error('Invalid cycle record');
+    if (!stat) return publish(this.dir, name, payload);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 65536 || (stat.mode & 0o077)
+      || fs.readFileSync(file, 'utf8') !== payload) throw new Error('Conflicting cycle evidence');
+  }
+
   savePublication(record) {
     const payload = JSON.stringify(record);
     if (Buffer.byteLength(payload) > 65536) throw new Error('Invalid publication record');

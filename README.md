@@ -4,7 +4,15 @@
 
 DawnPR is a [Night Shift](https://www.wemakedevs.org/hackathons/nightshift) project built with Tirion. The goal is to turn overnight SonarQube findings into small, tested patches for human review.
 
-**What works today** — Query a live SonarQube project and run a reproducible Omega crash-recovery demo. These are separate commands. The demo uses fixture data. Live repair planning, unattended repairs, draft pull requests and overnight reporting are still in development.
+**What works today** — Query SonarQube, run the offline Omega crash-recovery demo, or explicitly authorize a single repair cycle. There is no scheduler or automatic merge.
+
+### Single-cycle nightshift
+
+`npm run nightshift -- --repo PATH --repository Kianiket11/DawnPR-Sandbox --project Kianiket11_DawnPR-Sandbox --branch main --baseline FULL_SHA --execute --json`
+
+Use an external checkout and a full baseline SHA. The cycle uses `SONARQUBE_TOKEN` and `GITHUB_TOKEN` from the environment, and the existing Docker verification setup. It stops after regression verification unless you also pass `--publish` (requires `GITHUB_TOKEN`). A PR still requires human review.
+
+Resume with `npm run nightshift -- --repo PATH --resume RUN_ID --execute --json`, repeating `--publish` only if originally authorized. Use the same checkout and limits. `runs/<RUN_ID>/cycle.json` records the decision. A later read-only confirmation of an ambiguous publication is saved separately in `reconciliation.json`. Other unresolved operations require manual reconciliation.
 
 ## Reproduce the recovery demo
 
@@ -45,6 +53,7 @@ Discovery is anonymous by default. For a private project, supply `SONARQUBE_TOKE
 | --- | --- |
 | [Omega workflow](src/workflow/runner.js) | Hands fixture data from planner to repairer to reviewer. |
 | [Persistence](src/workflow/persistence.js) | Saves checkpoints and uses a SQLite writer lock to prevent concurrent recovery of one run. |
+| [Finding history](src/workflow/history.js) | Pass `history: true` to `startPlanning` or `startRepair` to enable history for that `storageDir`. Subsequent workflows detect `.finding-history/history.sqlite` automatically. Planning imports validated publications and previews the next finding; repair reserves it atomically. Reservations never expire, including after a crash. |
 | [SonarQube adapter](src/adapters/sonarqube.js) | Fetches findings and gate results with bounded requests. |
 | [Tirion adapter](src/adapters/tirion.js) | Runs a headless worker with execution limits and reports usage. |
 | [Workspace](src/workspace/repository.js) and [policy](src/workspace/policy.js) | Inspect a detached checkout against trusted snapshots and allow only approved source paths. |

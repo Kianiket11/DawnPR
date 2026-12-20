@@ -13,6 +13,8 @@ import { main as verifyCli } from '../scripts/verify.js';
 import { publishRepair } from '../src/adapters/publishing.js';
 import { startPublication } from '../src/workflow/publishing.js';
 import { main as publishCli } from '../scripts/publish.js';
+import { FindingHistory } from '../src/workflow/history.js';
+import { startPlanning } from '../src/workflow/planning.js';
 import { githubFixture } from '../test-support/github-publishing.js';
 
 const repository = 'Kianiket11/DawnPR-Sandbox';
@@ -75,8 +77,9 @@ function fixture(t, withLock = false) {
 
 const passing = { tests: 2, passed: 2, failed: 0, skipped: 0, todo: 0, cancelled: 0, exitCode: 0, suite: 'a'.repeat(64) };
 
-async function verificationFixture(t) {
+async function verificationFixture(t, history = false) {
   const setup = fixture(t, true);
+  setup.options.history = history;
   const result = await startRepair(setup.options);
   assert.equal(result.status, 'candidate');
   const calls = [];
@@ -88,8 +91,8 @@ async function verificationFixture(t) {
   return { ...setup, verify, calls, patch: join(setup.dir, result.artifact.path) };
 }
 
-async function publishingFixture(t) {
-  const { verify, options, patch } = await verificationFixture(t);
+async function publishingFixture(t, history = false) {
+  const { verify, options, patch } = await verificationFixture(t, history);
   const verification = await startVerification(verify);
   const { repo, baselineCommit, runId, storageDir } = options;
   edit(repo, changed);
@@ -104,6 +107,66 @@ async function publishingFixture(t) {
   const publication = { repo, runId, storageDir, execute: true, env: { GITHUB_TOKEN: token }, fetchImpl: server.fetchImpl };
   return { server, publish, verification, repo, token, patch, blob, publication };
 }
+
+test('history planning excludes competitors but repair and verification retain their own selection', async t => {
+  const { options, responses, invocations } = fixture(t, true);
+  const page = responses['/api/issues/search'];
+  page.issues.unshift({ ...issue, key: 'zzz' });
+  page.paging.total = 2;
+  const first = await startRepair({ ...options, history: true });
+  assert.equal(first.selectedFinding.issueKey, issue.key);
+  const planned = await startPlanning({ ...options, runId: 'preview' });
+  assert.equal(planned.plan.selectedFinding.issueKey, 'zzz');
+  const next = { ...options, runId: 'next' };
+  const second = await startRepair(next);
+  assert.equal(second.selectedFinding.issueKey, 'zzz');
+  assert.equal((await startRepair({ ...options, runId: 'empty' })).status, 'no_eligible_findings');
+  assert.equal(invocations.length, 2);
+  for (const request of [next, options]) {
+    const result = await startVerification({ ...request, executor: async () => passing });
+    assert.equal(result.status, 'regression_passed');
+    const row = new FindingHistory(options.storageDir).get(request.runId);
+    assert.equal(row.status, 'verified');
+    assert.equal(row.verificationRunId, result.verificationRunId);
+  }
+});
+
+test('history tracks publication and imports standalone evidence without changing it', async t => {
+  for (const tracked of [false, true]) {
+    const { publication, server, patch } = await publishingFixture(t, tracked);
+    const record = await startPublication(publication);
+    assert.equal(record.status, 'published');
+    const { storageDir, runId } = publication;
+    const calls = server.calls.length;
+    const history = new FindingHistory(storageDir);
+    const path = join(storageDir, record.publicationRunId, 'publication.json');
+    const before = fs.statSync(path);
+    assert.equal(await history.importPublished(), tracked ? 0 : 1);
+    assert.equal(await history.importPublished(), 0);
+    const row = history.get(runId);
+    assert.equal(row.status, 'published');
+    assert.equal(row.pullUrl, record.pullUrl);
+    assert.equal(row.publicationRunId, record.publicationRunId);
+    assert.equal(fs.statSync(path).mtimeMs, before.mtimeMs);
+    for (const file of [path, patch, join(storageDir, record.verificationRunId, 'verification.json'),
+      join(storageDir, record.publicationRunId, 'checkpoint-0002.json')]) {
+      const content = fs.readFileSync(file);
+      fs.writeFileSync(file, '{}');
+      await assert.rejects(history.importPublished());
+      assert.equal(fs.readFileSync(file, 'utf8'), '{}');
+      fs.writeFileSync(file, content);
+    }
+    assert.equal(server.calls.length, calls);
+  }
+});
+
+test('history never retries an ambiguous repair after restart', async t => {
+  const { options } = retainedWorkspaceFixture(t);
+  const result = await startRepair({ ...options, history: true, tirion: async () => null });
+  assert.equal(result.status, 'reconciliation_required');
+  assert.equal(new FindingHistory(options.storageDir).get(options.runId).status, result.status);
+  assert.equal((await startRepair({ ...options, runId: 'competitor' })).status, 'no_eligible_findings');
+});
 
 test('publication status is read-only before and after publication', async t => {
   const { publication, server, token } = await publishingFixture(t);

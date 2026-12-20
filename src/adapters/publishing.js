@@ -26,7 +26,26 @@ function passed(summary) {
 async function prepare({ repo, storageDir, runId }, token) {
   const { outcome, bytes } = await readCompletedCandidate({ storageDir, runId });
   const verification = await recoverVerification({ storageDir, runId });
-  const { selectedFinding: issue, baselineCommit, analysis, projectKey } = outcome;
+  const evidence = publicationEvidence(outcome, bytes, verification);
+  const { selectedFinding: issue, baselineCommit, analysis } = outcome;
+  const { branch } = evidence;
+  const identity = branch.slice('dawnpr/repair-'.length);
+  const objects = publicationObjects(realpathSync(repo), outcome, bytes);
+  const title = `Repair ${issue.rule} (${issue.issueKey})`;
+  const body = [title, `Source: \`${objects.path}\``, `Baseline: \`${baselineCommit}\``,
+    `Patch SHA-256: \`${verification.patchSha256}\``,
+    `Regression: ${verification.baseline.passed} baseline and ${verification.candidate.passed} candidate tests passed.`,
+    `Repair run: \`${runId}\``, `Verification run: \`${verification.verificationRunId}\``,
+    '**Human review required.** Semantic correctness and SonarQube resolution are unverified.'].join('\n\n');
+  requireState(!objects.content.includes(token) && !body.includes(token) && !branch.includes(token), 'UNSAFE_CONTENT');
+  // Stable metadata makes unattached Git objects content-addressed across explicit reconciliation calls.
+  const author = { name: 'DawnPR', email: 'dawnpr@example.invalid', date: analysis.timestamp };
+  const commit = { message: `${title}\n\nDawnPR: ${identity}`, tree: objects.tree, parents: [baselineCommit], author, committer: author };
+  return { objects, branch, baselineCommit, commit, pull: { title, body, head: branch, base }, evidence };
+}
+
+export function publicationEvidence(outcome, bytes, verification) {
+  const { runId, selectedFinding: issue, baselineCommit, analysis, projectKey } = outcome;
   requireState(outcome.repository === repository && outcome.branch === base && sha(baselineCommit)
     && projectKey === 'Kianiket11_DawnPR-Sandbox' && analysis.revision === baselineCommit
     && new Date(analysis.timestamp).toISOString() === analysis.timestamp
@@ -43,23 +62,10 @@ async function prepare({ repo, storageDir, runId }, token) {
     && verification.baseline.tests === verification.candidate.tests
     && /^[a-f0-9]{64}$/.test(verification.baseline.suite)
     && verification.baseline.suite === verification.candidate.suite, 'INVALID_EVIDENCE');
-  const objects = publicationObjects(realpathSync(repo), outcome, bytes);
   const identity = digest(JSON.stringify([repository, runId, outcome.attemptId, baselineCommit, verification.patchSha256]));
-  const branch = `dawnpr/repair-${identity}`;
-  const title = `Repair ${issue.rule} (${issue.issueKey})`;
-  const body = [title, `Source: \`${objects.path}\``, `Baseline: \`${baselineCommit}\``,
-    `Patch SHA-256: \`${verification.patchSha256}\``,
-    `Regression: ${verification.baseline.passed} baseline and ${verification.candidate.passed} candidate tests passed.`,
-    `Repair run: \`${runId}\``, `Verification run: \`${verification.verificationRunId}\``,
-    '**Human review required.** Semantic correctness and SonarQube resolution are unverified.'].join('\n\n');
-  requireState(!objects.content.includes(token) && !body.includes(token) && !branch.includes(token), 'UNSAFE_CONTENT');
-  // Stable metadata makes unattached Git objects content-addressed across explicit reconciliation calls.
-  const author = { name: 'DawnPR', email: 'dawnpr@example.invalid', date: analysis.timestamp };
-  const commit = { message: `${title}\n\nDawnPR: ${identity}`, tree: objects.tree, parents: [baselineCommit], author, committer: author };
-  const evidence = { repository, branch, baselineCommit, repairRunId: runId, attemptId: outcome.attemptId,
+  return { repository, branch: `dawnpr/repair-${identity}`, baselineCommit, repairRunId: runId, attemptId: outcome.attemptId,
     verificationRunId: verification.verificationRunId, patchSha256: verification.patchSha256,
     finding: { issueKey: issue.issueKey, rule: issue.rule, filePath: issue.filePath, line: issue.line } };
-  return { objects, branch, baselineCommit, commit, pull: { title, body, head: branch, base }, evidence };
 }
 
 function transport(options) {
