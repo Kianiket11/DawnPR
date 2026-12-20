@@ -43,11 +43,11 @@ function freeze(value) {
 }
 
 /** Pure selection over normalized discovery and a map of committed regular files to line counts. */
-export function createRepairPlan(target, { findings, analysis, qualityGate }, lines) {
+export function createRepairPlan(target, { findings, analysis, qualityGate }, lines, excludedIssueKeys = new Set()) {
   const eligible = [];
   const rejectionCounts = {};
   for (const finding of findings) {
-    const reason = rejection(finding, target, lines);
+    const reason = rejection(finding, target, lines) ?? (excludedIssueKeys.has(finding.issueKey) ? 'HISTORY' : null);
     if (reason) rejectionCounts[reason] = (rejectionCounts[reason] ?? 0) + 1;
     else eligible.push(projectFinding(finding));
   }

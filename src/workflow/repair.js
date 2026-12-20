@@ -9,6 +9,7 @@ import {
 } from '../workspace/repository.js';
 import { discoverRepairPlan, ensureSeparateStorage, targetInput } from './planning.js';
 import { buildRepairPrompt, sensitive } from './repair-prompt.js';
+import { planningHistory } from './history.js';
 import { WorkflowPersistence } from './persistence.js';
 
 const stages = ['plan', 'intent', 'execute', 'inspect', 'publish'];
@@ -75,7 +76,7 @@ function outcomeStatus(execution, policy, cleanup) {
   return policy?.approved ? 'candidate' : 'rejected';
 }
 
-function session(store, repo, input, options) {
+function session(store, repo, input, options, history, owner) {
   const { target, attemptId } = input;
   const { signal, tirionTimeout = 120, tirion = runTirion } = options;
   const secrets = [options.sonarToken, options.githubToken, options.env?.SONARQUBE_TOKEN, options.env?.GITHUB_TOKEN,
@@ -102,15 +103,17 @@ function session(store, repo, input, options) {
   }
   const actions = {
     async plan() {
-      plan = protect(await discoverRepairPlan(repo, target, options));
+      plan = protect(await discoverRepairPlan(repo, target, options, history, { reserve: owner, expected: options.expectedSelection }));
       return plan;
     },
     async intent() {
       if (!plan.selectedFinding) return { execute: false };
       workspace = createRepairWorkspace({ sourcePath: repo, baselineCommit: target.baselineCommit });
       cleanup = 'pending';
-      const fresh = await discoverRepairPlan(repo, target, options);
-      if (!isDeepStrictEqual(fresh, plan)) throw new Error('Repair authorization changed');
+      const fresh = await discoverRepairPlan(repo, target, options, history, { owner });
+      // Other reservations may change counts, never the authorized finding or limits.
+      const expected = history ? { ...plan, eligibleCount: fresh.eligibleCount, rejectionCounts: fresh.rejectionCounts } : plan;
+      if (!isDeepStrictEqual(fresh, expected)) throw new Error('Repair authorization changed');
       return { execute: true, attemptId, selectedFinding: plan.selectedFinding, allowedPaths: plan.allowedPaths };
     },
     async execute() {
@@ -119,6 +122,7 @@ function session(store, repo, input, options) {
       verifyLocalBaseline(repo, target);
       const prompt = buildRepairPrompt(plan.selectedFinding, baselineSource(workspace, plan.allowedPaths[0]),
         target.maxChangedLines, secrets);
+      history?.transition(owner, 'running');
       invoked = true;
       // Never clean a checkout while the external operation is still outstanding.
       unconfirmed = true;
@@ -163,7 +167,9 @@ function reconciliation(runId, checkpointNumber, cleanup = 'unknown') {
 }
 
 async function run(store, repo, input, options) {
-  const attempt = session(store, repo, input, options);
+  const history = await planningHistory(options);
+  const owner = { repairRunId: store.runId, attemptId: input.attemptId };
+  const attempt = session(store, repo, input, options, history, owner);
   attempt.protect(input);
   const runner = new AgentWorkflowRunner({
     durability: 'sync', maxConcurrency: 1, journal: false,
@@ -199,10 +205,16 @@ async function run(store, repo, input, options) {
   }
   const { invoked, cleanup } = attempt.state();
   if (result?.status !== 'succeeded') {
-    if (invoked || cleanup === 'failed') return reconciliation(store.runId, store.lastNumber, cleanup);
+    const uncertain = invoked || cleanup === 'failed';
+    if (history?.get(store.runId)?.attemptId === input.attemptId) {
+      history.transition(owner, uncertain ? 'reconciliation_required' : 'failed');
+    }
+    if (uncertain) return reconciliation(store.runId, store.lastNumber, cleanup);
     throw new Error('Repair authorization or preparation failed');
   }
-  return { ...result.output.content, checkpointNumber: store.lastNumber };
+  const outcome = result.output.content;
+  if (outcome.selectedFinding) history?.transition(owner, outcome.status);
+  return { ...outcome, checkpointNumber: store.lastNumber };
 }
 
 /** One new attempt only. The run directory and native writer lock prevent run ID reuse. */
@@ -248,9 +260,17 @@ export async function readCompletedCandidate(options) {
   return evidence;
 }
 
+export function candidateSnapshot(storageDir, runId) {
+  return repairSnapshot(new WorkflowPersistence(storageDir, runId, workflow), true);
+}
+
 async function readRepair({ storageDir = 'runs', runId }, includeBytes) {
   const store = new WorkflowPersistence(storageDir, runId, workflow);
-  return store.withOwnership(() => {
+  return store.withOwnership(() => repairSnapshot(store, includeBytes));
+}
+
+function repairSnapshot(store, includeBytes) {
+    const { runId } = store;
     try {
       const { checkpoint, input } = store.loadCheckpoint();
       const { nodes } = checkpoint.state;
@@ -280,5 +300,4 @@ async function readRepair({ storageDir = 'runs', runId }, includeBytes) {
     } catch {
       return reconciliation(runId, store.lastNumber);
     }
-  });
 }

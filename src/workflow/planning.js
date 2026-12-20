@@ -7,6 +7,7 @@ import { fetchLatestAnalysis, fetchQualityGate, fetchSonarIssues } from '../adap
 import { fetchBranchRevision } from '../adapters/github.js';
 import { loadConfig } from '../config.js';
 import { committedLineCounts, verifyLocalBaseline } from '../workspace/repository.js';
+import { planningHistory } from './history.js';
 import { WorkflowPersistence } from './persistence.js';
 import { candidatePath, createRepairPlan, projectFinding } from './planner.js';
 
@@ -103,24 +104,25 @@ export function ensureSeparateStorage(repo, storageDir) {
   requireValid(real !== repo && !real.startsWith(`${repo}${sep}`), 'Unsafe checkpoint location');
 }
 
-function planDiscovery(repo, target, discovery) {
+function planDiscovery(repo, target, discovery, history, authorization) {
   validateDiscovery(discovery, target);
   verifyLocalBaseline(repo, target);
   const paths = new Set(discovery.findings.map(item => item.filePath).filter(candidatePath));
   const lines = committedLineCounts(repo, target.baselineCommit, paths);
   verifyLocalBaseline(repo, target);
-  return createRepairPlan(target, discovery, lines);
+  return history ? history.plan(target, discovery, lines, authorization) : createRepairPlan(target, discovery, lines);
 }
 
 // Repair always reconstructs its own authorization, never from a caller-supplied plan.
-export async function discoverRepairPlan(repo, target, options) {
+export async function discoverRepairPlan(repo, target, options, history, authorization) {
   requireValid(isDeepStrictEqual(targetInput(options), target), 'Planning target changed');
   verifyLocalBaseline(repo, target);
   const discovery = await providers(target, options).discover();
-  return planDiscovery(repo, target, discovery);
+  return planDiscovery(repo, target, discovery, history, authorization);
 }
 
 async function execute(store, repo, target, options, previous) {
+  const history = await planningHistory(options);
   const remote = providers(target, options);
   const { drain, onEvent } = options;
   const credentials = [options.githubToken, options.sonarToken].filter(Boolean);
@@ -167,7 +169,7 @@ async function execute(store, repo, target, options, previous) {
   register('discover', 'Verify the baseline and discover unresolved findings', remote.discover);
   // Omega adds a per-invocation callId to the registered tool arguments.
   register('plan', 'Select one eligible finding without performing repairs', ({ analysis, findings, qualityGate }) => {
-    return planDiscovery(repo, target, { analysis, findings, qualityGate });
+    return planDiscovery(repo, target, { analysis, findings, qualityGate }, history);
   });
   const result = previous
     ? await runner.resume(workflow, { input: target, drain }, { checkpoint: previous.checkpoint, runId: previous.workflowRunId })
@@ -186,6 +188,18 @@ async function run(options, resume) {
   const store = new WorkflowPersistence(storageDir, runId, workflow);
   return store.withOwnership(() => execute(store, repo, target, options, resume ? store.loadCheckpoint() : undefined),
     { create: !resume });
+}
+
+// A parent may have lost its own checkpoint after this read-only child finished.
+export async function recoverPlanning(options) {
+  const store = new WorkflowPersistence(options.storageDir, options.runId, workflow);
+  return store.withOwnership(() => {
+    const { input, checkpoint } = store.loadCheckpoint();
+    requireValid(isDeepStrictEqual(targetInput(options), input) && checkpoint.phase === 'finished'
+      && !checkpoint.nextNodeIds.length && checkpoint.completedNodeIds.includes('discover')
+      && checkpoint.completedNodeIds.includes('plan'), 'Incomplete planning evidence');
+    return checkpoint.state.nodes.plan.content;
+  });
 }
 
 export const startPlanning = options => run(options, false);
