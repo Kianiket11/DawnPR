@@ -4,7 +4,23 @@
 
 DawnPR is a [Night Shift](https://www.wemakedevs.org/hackathons/nightshift) project built with Tirion. The goal is to turn overnight SonarQube findings into small, tested patches for human review.
 
-**What works today** — Query SonarQube, run the offline Omega crash-recovery demo, or explicitly authorize a single repair cycle. There is no scheduler or automatic merge.
+**What works today** — Query SonarQube, run the offline Omega crash-recovery demo, or authorize one repair cycle or a bounded sequential schedule. Nothing merges automatically.
+
+### Overnight scheduling
+
+`npm run overnight -- --repo PATH --repository Kianiket11/DawnPR-Sandbox --project Kianiket11_DawnPR-Sandbox --branch main --baseline FULL_SHA --execute --duration 6h --interval 15m --max-attempts 3 --max-usd-micros 5000000 --max-tokens 100000 --json`
+
+Duration and interval accept seconds or `s`, `m`, `h` suffixes. Defaults: six hours, 15 minutes between cycles, one attempt, no spending or token cap. Add `--publish` to authorize GitHub writes separately. The single-cycle prerequisites below apply. After a limit or unknown metered usage, discovery continues read-only. Limits are checked **before** each invocation, not enforced by the provider: one call may overshoot. Failed calls count. Unknown totals are `null`.
+
+After interruption, use `npm run overnight -- --repo PATH --resume RUN_ID --execute --json`, repeating `--publish` only if originally authorized. The original deadline, target, limits and authorization are pinned. SIGINT/SIGTERM stop the schedule. `runs/<RUN_ID>/` holds `schedule.json`, `activity.jsonl` and the terminal `summary.json`. Ambiguous work requires reconciliation. Test schedules use simulated time, not evidence of a live overnight run.
+
+#### Read-only PR monitoring
+
+Overnight cycles also check validated historical and newly published DawnPR PRs, even during discovery-only operation. No extra flags are required. The monitor makes GET requests only, after the cycle decision, at discovery intervals (at most once per minute except for new publications). It respects the existing deadline, cancellation and provider backoff. It checks the eight highest PR numbers and records omissions.
+
+GitHub checks require the expected sandbox PR, head branch and commit. The latest run and attempt per linked `pull_request` workflow count; incomplete pages (over 100 runs) or more than eight workflows are unverified. A SonarQube PR gate needs an exact revision in the same response. A reported `OK` without revision proof is **unverified**, never proof of resolution on main. Outcomes include `pending`, `passed`, `failed`, `cancelled`, `stale`, `unavailable`, `rate_limited` and `unverified`.
+
+`activity.jsonl` records `pr_observed` events and sweep gaps. `summary.json` contains the latest observations, counts across observations, cycle outcomes and timing. Resume skips committed observations for that cycle. `elapsedMs` is wall time: work and idle windows are intervals between recorded events, not proof of continuous activity. Time from the last record to resume is unobserved; exact downtime is unknown.
 
 ### Single-cycle nightshift
 

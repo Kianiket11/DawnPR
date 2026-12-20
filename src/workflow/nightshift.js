@@ -77,7 +77,9 @@ function children(input, options, results, resumed) {
       check(!reused || resumed);
       const plan = reused ? await recoverPlanning(planning) : (await startPlanning(planning)).plan;
       check(Object.entries(target).every(([key, value]) => plan[key] === value));
-      return { status: plan.status, selectedFinding: plan.selectedFinding, analysis: plan.analysis, reused };
+      const counts = input.schedule ? { totalDiscovered: plan.totalDiscovered, eligibleCount: plan.eligibleCount,
+        rejectionCounts: plan.rejectionCounts } : {};
+      return { status: plan.status, selectedFinding: plan.selectedFinding, analysis: plan.analysis, ...counts, reused };
     },
     async repair() {
       const reused = exists(repairRunId);
@@ -144,7 +146,7 @@ function children(input, options, results, resumed) {
 // Each completed node durably authorizes at most its immediate successor.
 function intent(name, status, input) {
   if (name === 'history' && status === 'ready') return 'planning';
-  if (name === 'planning' && status === 'planned') return 'repair';
+  if (name === 'planning' && status === 'planned' && !input.schedule?.monitorOnly) return 'repair';
   if (name === 'repair' && status === 'candidate') return 'verification';
   if (name === 'verification' && status === 'regression_passed' && input.publish) return 'publication';
   return null;
@@ -193,7 +195,7 @@ async function executeCycle(store, input, options, previous, protect, hooks) {
   if (results.decision) {
     const saved = protect(results.decision);
     store.saveCycle(saved);
-    if (results.publication.status !== uncertain || options.signal?.aborted) return saved;
+    if (results.publication.status !== uncertain || options.signal?.aborted || hooks.expired?.()) return saved;
     // A final ambiguous decision remains immutable. Only record a separate confirmed observation.
     try {
       const observed = await actions.publication();
@@ -212,6 +214,10 @@ async function executeCycle(store, input, options, previous, protect, hooks) {
       const saved = store.saveCheckpoint(protect(checkpoint), context, input);
       authorized = checkpoint.nextNodeIds[0];
       await hooks.onCheckpointPublished?.({ ...saved, nextNodeIds: [...checkpoint.nextNodeIds] });
+      const stage = checkpoint.state.steps.at(-1)?.nodeId;
+      if (input.schedule && stage && stage !== 'decision') {
+        hooks.onStageCommitted?.(stage, input[`${stage}RunId`] ?? null, results[stage]);
+      }
     }
   });
   for (const [index, name] of stages.entries()) {
@@ -223,7 +229,10 @@ async function executeCycle(store, input, options, previous, protect, hooks) {
         const startedAt = now();
         let output;
         if (index && results[stages[index - 1]].intent !== name) output = { status: 'skipped' };
-        else if (options.signal?.aborted) {
+        else if (hooks.expired?.() && !(previous && input[`${name}RunId`]
+          && fs.existsSync(join(options.storageDir, input[`${name}RunId`])))) {
+          output = { status: 'failed', reasons: ['DEADLINE'] };
+        } else if (options.signal?.aborted) {
           const ambiguous = Boolean(previous) &&
             ['repair', 'verification', 'publication'].includes(name);
 
@@ -277,6 +286,12 @@ async function cycle(options, resume) {
       projectKey: options.projectKey ?? pinned?.projectKey, branch: options.branch ?? pinned?.branch,
       baselineCommit: options.baselineCommit ?? pinned?.baselineCommit, env });
     const input = initial ?? protect(identity(runId, repo, target, publish));
+    // A scheduled child cannot be resumed outside its original budget/deadline boundary.
+    if (options.schedule) {
+      const { scheduleRunId, deadline, monitorOnly } = options.schedule;
+      check(typeof options.expired === 'function' && typeof tirion === 'function');
+      input.schedule = protect({ scheduleRunId, deadline, monitorOnly });
+    }
     const { repository, projectKey, branch, baselineCommit } = target;
     const childEnv = Object.freeze({ GITHUB_TOKEN: githubToken, SONARQUBE_TOKEN: sonarToken,
       DAWNPR_MAX_CHANGED_FILES: env.DAWNPR_MAX_CHANGED_FILES, DAWNPR_MAX_CHANGED_LINES: env.DAWNPR_MAX_CHANGED_LINES });
