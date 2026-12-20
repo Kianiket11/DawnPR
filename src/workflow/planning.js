@@ -190,6 +190,16 @@ async function run(options, resume) {
     { create: !resume });
 }
 
+export function planningSnapshot(storageDir, runId, target) {
+  const store = new WorkflowPersistence(storageDir, runId, workflow);
+  const { checkpoint, input } = store.loadCheckpoint();
+  requireValid(isDeepStrictEqual(input, target) && checkpoint.phase === 'finished' && !checkpoint.nextNodeIds.length
+    && checkpoint.completedNodeIds.includes('discover') && checkpoint.completedNodeIds.includes('plan'));
+  const discovery = checkpoint.state.nodes.discover.content;
+  validateDiscovery(discovery, target);
+  return { discovery, plan: checkpoint.state.nodes.plan.content };
+}
+
 // A parent may have lost its own checkpoint after this read-only child finished.
 export async function recoverPlanning(options) {
   const store = new WorkflowPersistence(options.storageDir, options.runId, workflow);

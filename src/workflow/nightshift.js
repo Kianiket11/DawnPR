@@ -189,6 +189,16 @@ function restore(store, previous, input) {
   return results;
 }
 
+// Inspect the native checkpoint chain without acquiring ownership or resuming execution.
+export function nightshiftSnapshot(storageDir, runId) {
+  const store = new WorkflowPersistence(storageDir, runId, workflow);
+  const previous = store.loadCheckpoint();
+  const { input } = previous;
+  const { decision, ...results } = restore(store, previous, input);
+  check(decision && isDeepStrictEqual(decision.stages, results));
+  return { input, decision };
+}
+
 async function executeCycle(store, input, options, previous, protect, hooks) {
   const results = restore(store, previous, input);
   const actions = children(input, options, results, Boolean(previous));
