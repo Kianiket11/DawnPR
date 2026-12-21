@@ -99,7 +99,7 @@ test('successful report renders real data in the preserved design with no leftov
   assert.match(html, />9 \/ 9</);
   assert.match(html, /<title>DawnPR · Morning Brief · 4 Mar 2031<\/title>/);
   assert.doesNotMatch(html, /\$0\.0853|S3923 goes first|PR #1\b|97\.97|35ae24c|f45cb6cf|13:13|Live pilot|Seeded findings|DawnPR-Sandbox/);
-  for (const marker of ['class="hero"', 'class="page"', 'class="poster"', 'class="box ledger"', 'jokebox', 'class="mini-wrap"', 'class="kanji"',
+  for (const marker of ['class="hero"', 'class="page"', 'class="poster"', 'class="box ledger"', 'jokebox', 'class="mini-wrap"', 'class="sec"',
     '<svg class="sea"', "Cap'n Bolt", 'Print / Save PDF', 'Awaiting the Captain’s orders', 'The overnight voyage', 'The Captain’s ledger',
     'Previous bounties — still under watch', 'Bounties still at large', 'Ship’s log', 'Captain’s confession', 'WANTED', 'Another one']) {
     assert.ok(html.includes(marker), marker);
