@@ -4,7 +4,7 @@
 
 DawnPR takes a task developers often postpone — working through a SonarQube backlog — and runs it on a schedule. Omega coordinates discovery, repair, verification and publication. Tirion edits a disposable checkout. DawnPR checks the actual changes and tests them before opening a pull request for human review.
 
-[Open the Morning Brief](https://kianiket11.github.io/DawnPR/) · [Read the results](runs/evidence/morning-report.md) · [Inspect the timestamped log](runs/evidence/night-shift.log) · [Reproduce recovery](#reproduce-the-recovery-demo)
+[Watch the 2:12 demo](https://youtu.be/hfE2XYOBtQA) · [Open the Morning Brief](https://kianiket11.github.io/DawnPR/) · [Read the results](runs/evidence/morning-report.md) · [Inspect the timestamped log](runs/evidence/night-shift.log) · [Reproduce recovery](#reproduce-the-recovery-demo)
 
 [GitHub Actions](https://github.com/Kianiket11/DawnPR/actions/workflows/build.yml) · [DawnPR SonarQube Cloud](https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR) · [Evaluation sandbox](https://github.com/Kianiket11/DawnPR-Sandbox)
 
