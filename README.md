@@ -36,6 +36,29 @@ Tirion reported 79,467 tokens across the attempts. The subscription covered the 
 
 The [scheduler](src/workflow/overnight.js) starts sequential [Omega cycles](src/workflow/nightshift.js). [Persistence](src/workflow/persistence.js) saves checkpoints and uses exclusive SQLite ownership during recovery. Uncertain external operations require reconciliation. A detached Git checkout alone does not provide OS-level isolation.
 
+## Known limitations
+
+- The overnight run completed without restarts. Crash recovery was
+  demonstrated separately using deterministic fixture stages and
+  real worker processes.
+- Both published repairs passed regression testing and GitHub Actions.
+  SonarQube returned an OK quality gate, but insufficient revision
+  evidence prevented independent attribution to the exact PR commits.
+  Resolution on the sandbox's main branch remains unverified.
+- The three-attempt limit stopped further repairs. Neither the token
+  nor the estimated cost ceiling was reached. Discovery and monitoring
+  continued until the scheduled deadline.
+- The evaluation used a deliberately seeded sandbox repository.
+  All generated pull requests remain subject to human review.
+
+## Merge safeguards
+
+After the overnight demonstration, branch protection was enabled
+on the sandbox's main branch. Pull requests must be up to date
+and pass the required Tests and SonarQube workflow before merging.
+These protections also apply to repository administrators.
+DawnPR never merges changes automatically.
+
 ## Reproduce the recovery demo
 
 Use macOS or Linux with Git, Node.js 22.18 or newer and npm. The tests and demo need no provider credentials.
@@ -74,6 +97,9 @@ A successful query exits with code 0 even when the target fails its gate. For au
 Discovery is anonymous by default. For a private project, supply `SONARQUBE_TOKEN` through the environment and add `--auth`. Only use a trusted SonarQube origin with credentials. Keep tokens out of command arguments, Git and published logs.
 
 ## Run your own schedule
+
+Requires Node.js >=22.18.0. Tested locally with Node.js v26.15.1
+on macOS ARM64 and in GitHub Actions with Node.js v26.14.0.
 
 Live repair and publishing currently target only the evaluation sandbox. Use an authorized machine with Git, a configured Tirion CLI, Docker and a trusted preloaded verification image matching the committed lockfile. See [verification setup](VERIFICATION.md). Set `DAWNPR_VERIFY_IMAGE` to the local image ID. Supply credentials only through the environment.
 
