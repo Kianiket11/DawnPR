@@ -1,0 +1,122 @@
+{
+  "session": {
+    "runId": "3b35846d-09d2-450c-8538-94be304f5d07",
+    "repository": "Kianiket11/DawnPR-Sandbox",
+    "projectKey": "Kianiket11_DawnPR-Sandbox",
+    "branch": "main",
+    "baselineCommit": "35ae24c5e2619736ba4e1941428eebfca7ae0937",
+    "startedAt": "2026-12-20T17:45:28.778Z",
+    "deadline": "2026-12-21T00:15:28.778Z",
+    "finishedAt": "2026-12-21T00:15:28.787Z",
+    "durationMs": 23400000,
+    "elapsedMs": 23400009,
+    "terminationReason": "deadline",
+    "reconciliationRequired": false,
+    "evidence": "complete"
+  },
+  "timing": {
+    "startedAt": "2026-12-20T17:45:28.778Z",
+    "workWindowMs": 262531,
+    "idleWindowMs": 23137478,
+    "unobservedMs": 0,
+    "downtimeMs": null,
+    "restarts": 0,
+    "maxWakeDelayMs": 11,
+    "lateWakeups": 0
+  },
+  "completedCycles": 26,
+  "findings": {
+    "successfulPolls": 26,
+    "uniqueDiscovered": 5,
+    "uniqueSelected": 4
+  },
+  "repairs": {
+    "attempted": 3,
+    "rejected": 1,
+    "failed": 0,
+    "candidates": 2,
+    "verified": 2
+  },
+  "usage": {
+    "tokens": 79467,
+    "estimatedUsdMicros": 160035,
+    "subscriptionCoveredUsdMicros": 160035
+  },
+  "budgets": {
+    "maxTokens": 120000,
+    "maxUsdMicros": 2000000,
+    "maxAttempts": 3,
+    "lastCycleDecision": "ATTEMPT_LIMIT",
+    "overshoot": {}
+  },
+  "monitoring": {
+    "github": {
+      "passed": 73,
+      "pending": 2
+    },
+    "sonar": {
+      "unverified": 73,
+      "unavailable": 2
+    },
+    "observations": 75,
+    "invalid": 0,
+    "skipped": 0,
+    "maxIntervalMs": 942013
+  },
+  "warnings": [
+    "CHECK_PR_QUALITY_GATE",
+    "HUMAN_REVIEW_REQUIRED",
+    "REVIEW_UNSUCCESSFUL_CYCLES"
+  ],
+  "sourceSha256": {
+    "activity.jsonl": "5f18b52df0153d23de1f63f1ccd84be71f677dbaf0dd0e173442a0d6742e6688",
+    "report.json": "b81be453c0b238d118688f502ada773f3ddce8d79964ff03361e4f98210543a5",
+    "morning-report.html": "6a75b1c94eb46b924a3815967bfc0683e6240519379b84076b10b929c8bd1a7a"
+  },
+  "attempts": [
+    {
+      "rule": "javascript:S1764",
+      "status": "rejected",
+      "reasons": [
+        "EMPTY_REPAIR"
+      ],
+      "pullUrl": null,
+      "commit": null,
+      "candidate": null
+    },
+    {
+      "rule": "javascript:S905",
+      "status": "published",
+      "reasons": [],
+      "pullUrl": "https://github.com/Kianiket11/DawnPR-Sandbox/pull/2",
+      "commit": "9c87fd834b5124a815097ce1ac5c3e48ac9a7664",
+      "candidate": {
+        "durationMs": 368,
+        "suite": "0dc9e0925814be63a35987c9db845d626de81705e4aa65a2c64d1de47d66903b",
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "cancelled": 0
+      }
+    },
+    {
+      "rule": "javascript:S2201",
+      "status": "published",
+      "reasons": [],
+      "pullUrl": "https://github.com/Kianiket11/DawnPR-Sandbox/pull/3",
+      "commit": "c2816073ab1b80cc049a75e16ec347b46e65e1ce",
+      "candidate": {
+        "durationMs": 341,
+        "suite": "0dc9e0925814be63a35987c9db845d626de81705e4aa65a2c64d1de47d66903b",
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "cancelled": 0
+      }
+    }
+  ]
+}
