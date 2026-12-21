@@ -1,30 +1,98 @@
 # DawnPR
 
-[GitHub Actions](https://github.com/Kianiket11/DawnPR/actions/workflows/build.yml) · [SonarQube Cloud](https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR) · [Evaluation repository](https://github.com/Kianiket11/DawnPR-Sandbox)
+**Wake up to small, tested pull requests. You decide what merges.**
 
-DawnPR is a [Night Shift](https://www.wemakedevs.org/hackathons/nightshift) project built with Tirion. The goal is to turn overnight SonarQube findings into small, tested patches for human review.
+DawnPR takes a task developers often postpone — working through a SonarQube backlog — and runs it on a schedule. Omega coordinates discovery, repair, verification and publication. Tirion edits a disposable checkout. DawnPR checks the actual changes and tests them before opening a pull request for human review.
 
-**What works today** — Query SonarQube, run the offline Omega crash-recovery demo, or authorize one repair cycle or a bounded sequential schedule. Nothing merges automatically.
+[Open the Morning Brief](https://kianiket11.github.io/DawnPR/) · [Read the results](runs/evidence/morning-report.md) · [Inspect the timestamped log](runs/evidence/night-shift.log) · [Reproduce recovery](#reproduce-the-recovery-demo)
 
-### Morning reports
+[GitHub Actions](https://github.com/Kianiket11/DawnPR/actions/workflows/build.yml) · [DawnPR SonarQube Cloud](https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR) · [Evaluation sandbox](https://github.com/Kianiket11/DawnPR-Sandbox)
 
-From the repository root, replace `OVERNIGHT_RUN_ID` with the overnight schedule ID, not a child cycle ID:
+## What happened overnight
+
+From **11:15 PM on December 20 to 5:45 AM on December 21, 2026 (IST)**, DawnPR ran unattended for 6 hours and 30 minutes. It discovered five distinct findings in a deliberately seeded repository. One already had a [pilot PR](https://github.com/Kianiket11/DawnPR-Sandbox/pull/1). Three more were attempted. The remaining finding stayed in planning when the attempt budget ran out.
+
+| Finding | What changed | Result |
+|---|---|---|
+| S1764 · `src/tasks.js:17` | Tirion produced no eligible change. DawnPR rejected the empty repair before testing or publication. | No PR |
+| S905 · `src/tasks.js:28` | Removed a sum whose result was discarded. | [PR #2](https://github.com/Kianiket11/DawnPR-Sandbox/pull/2/files) · 9/9 baseline and 9/9 candidate |
+| S2201 · `src/validation.js:7` | Removed a redundant `trim()` call while keeping the trimmed-length check. | [PR #3](https://github.com/Kianiket11/DawnPR-Sandbox/pull/3/files) · 9/9 baseline and 9/9 candidate |
+
+**26 discovery cycles, 75 PR observations, 3 repair attempts, 2 new PRs, 0 automatic merges.** The scheduler continued planning and monitoring for 23 cycles after the third attempt. It recorded 4 min 22.531 s in work windows and 6 h 25 min 37.478 s in scheduled idle windows. It recorded no restarts or observation gaps. The operator reports no intervention.
+
+Tirion reported 79,467 tokens across the attempts. The subscription covered the estimated $0.160035 of inference usage. At the last observation, GitHub Actions had passed for all three PRs. The sandbox SonarQube PR gates reported `OK` without revision evidence, so DawnPR marked them **unverified**. Resolution on main and semantic correctness remain open for review.
+
+- [Execution summary and source checksums](runs/evidence/execution-summary.json) · [317 timestamped events](runs/evidence/night-shift.log)
+- [Standalone HTML snapshot](docs/index.html) — download and open locally to view the report offline.
+- [Sandbox baseline](https://github.com/Kianiket11/DawnPR-Sandbox/commit/35ae24c5e2619736ba4e1941428eebfca7ae0937) · [DawnPR revision used for the run](https://github.com/Kianiket11/DawnPR/commit/45e1323)
+
+## How a repair earns a PR
+
+1. **Plan.** [Discovery](src/workflow/planning.js) matches the local commit, GitHub branch and SonarQube analysis. The [planner](src/workflow/planner.js) ranks eligible findings. [SQLite history](src/workflow/history.js) prevents competing cycles from claiming the same work.
+2. **Repair.** The [repair workflow](src/workflow/repair.js) records intent before calling [headless Tirion](src/adapters/tirion.js). It allows one invocation per attempt in an independent [Git checkout](src/workspace/repository.js).
+3. **Inspect.** DawnPR compares files with a trusted baseline, enforces the [change policy](src/workspace/policy.js) and generates the patch itself. This run allowed one approved JavaScript file and at most 100 added plus deleted lines.
+4. **Verify.** The [verification workflow](src/workflow/verification.js) applies the patch to a fresh checkout and compares the same regression suite on baseline and candidate in [isolated Docker runs](src/adapters/regression.js).
+5. **Publish and monitor.** Only explicit publication authorization allows the [publisher](src/workflow/publishing.js) to create a repair branch and PR. The [monitor](src/adapters/monitoring.js) checks the expected head commit and tracks GitHub and SonarQube independently.
+
+The [scheduler](src/workflow/overnight.js) starts sequential [Omega cycles](src/workflow/nightshift.js). [Persistence](src/workflow/persistence.js) saves checkpoints and uses exclusive SQLite ownership during recovery. Uncertain external operations require reconciliation. A detached Git checkout alone does not provide OS-level isolation.
+
+## Reproduce the recovery demo
+
+Use macOS or Linux with Git, Node.js 22.18 or newer and npm. The tests and demo need no provider credentials.
 
 ```sh
-npm run report -- --run-id OVERNIGHT_RUN_ID
-npm run --silent report -- --run-id OVERNIGHT_RUN_ID --json
-npm run report -- --run-id OVERNIGHT_RUN_ID --html
+git clone https://github.com/Kianiket11/DawnPR.git
+cd DawnPR
+npm ci
+npm test
+npm run demo:crash
 ```
 
-The default is a short summary. `--json` sends just the versioned report to stdout with npm’s `--silent`. `--html` writes `reports/OVERNIGHT_RUN_ID/morning-report.html` and `report.json` from the same snapshot. Open the HTML locally or print to PDF. The page works offline; following provider links requires network access. HTML times use Asia/Kolkata (IST); JSON retains exact UTC timestamps.
+The supervisor runs an uninterrupted baseline, then kills a separate worker with `SIGKILL` after the repair checkpoint. A new worker resumes from the saved Omega checkpoint. Check the printed evidence directory and the three `PASS` lines.
 
-The CLI reads `runs/` without resuming workflows or contacting providers. The reusable API is `aggregateReport({ storageDir, runId })`. Invalid evidence fails without partial JSON. Output directories must be private (0700), files are 0600. Keep the hidden `.dawnpr-report.json` integrity manifest with the pair. Regeneration refuses symlinks, unrelated files or edited reports. A generation is published by directory rename, not two file replacements. After a hard interruption the public directory may temporarily be absent. Once no writer is running, inspect and move aside any `.RUN_ID.staging` directory, leave `.RUN_ID.previous` intact and rerun the command.
+- The planner, repairer and reviewer each start once in the interrupted run.
+- The reviewer runs in a new process and the saved repair checkpoint stays unchanged.
+- The recovered output matches the uninterrupted baseline.
 
-For **DEMO DATA** only, run `node scripts/report-preview.js` and open `.preview/demo.html`, `demo-failure.html`, `demo-historical.html` or `demo-reconciliation.html` in that directory. These synthetic previews do not use execution evidence. Both `.preview/` and `reports/` are ignored by Git.
+Run `npm run coverage` for a coverage summary and `coverage/lcov.info`. The [CI workflow](.github/workflows/build.yml) generates coverage before scanning and waits for the quality gate.
 
-A selected finding may never be attempted. Regression success is not semantic approval; publication does not establish current review status. Monitoring counts observations, not new PRs, and reports the latest recorded results, not live status. A passing PR gate does not establish resolution on main.
+[Recorded recovery demonstration](evidence/recovery/README.md) · [18 events](evidence/recovery/events.jsonl)
 
-Schema version 1 separates per-cycle discovery counts from unique findings and distinguishes session publications from historical observations. `null` means unknown. Times are recorded windows, not proof of continuous operation. An unfinished schedule with an intact journal is marked incomplete. Local checksums detect corruption, not deliberate replacement of the entire evidence set. Reports are limited to 512 cycles, 20,000 events, a 16 MiB journal and 8 MiB of JSON.
+The demo uses offline fixture stages and real worker processes. The overnight run was separate. The demo does not establish recovery of a live editable checkout.
+
+## Inspect live findings
+
+The [discovery CLI](scripts/discover.js) reads unresolved findings and quality gate conditions. To inspect the public evaluation repository, run either command from the DawnPR directory.
+
+```sh
+npm run discover -- --project Kianiket11_DawnPR-Sandbox --branch main
+npm run --silent discover -- --project Kianiket11_DawnPR-Sandbox --branch main --json
+```
+
+A successful query exits with code 0 even when the target fails its gate. For automation, inspect `qualityGate.status` and `qualityGate.failedConditions`. The sandbox contains deliberately seeded examples. Its findings can change with the analyzed revision and rule profile.
+
+Discovery is anonymous by default. For a private project, supply `SONARQUBE_TOKEN` through the environment and add `--auth`. Only use a trusted SonarQube origin with credentials. Keep tokens out of command arguments, Git and published logs.
+
+## Run your own schedule
+
+Live repair and publishing currently target only the evaluation sandbox. Use an authorized machine with Git, a configured Tirion CLI, Docker and a trusted preloaded verification image matching the committed lockfile. See [verification setup](VERIFICATION.md). Set `DAWNPR_VERIFY_IMAGE` to the local image ID. Supply credentials only through the environment.
+
+For a **monitoring-only rehearsal**, start from the DawnPR repository root with the sandbox in a sibling directory. The example reads live providers and writes local evidence. It authorizes zero repairs and no publication.
+
+```sh
+git clone https://github.com/Kianiket11/DawnPR-Sandbox.git ../DawnPR-Sandbox
+BASELINE=$(git -C ../DawnPR-Sandbox rev-parse HEAD)
+npm run overnight -- \
+  --repo ../DawnPR-Sandbox \
+  --repository Kianiket11/DawnPR-Sandbox \
+  --project Kianiket11_DawnPR-Sandbox \
+  --branch main --baseline "$BASELINE" \
+  --execute --duration 10m --interval 2m --max-attempts 0 --json
+```
+
+Skip the clone if you already have the checkout. Confirm its HEAD matches the current analyzed main revision. A fresh installation has no prior local publication history to monitor.
+
+The recorded schedule used `--duration 390m --interval 15m --max-attempts 3 --max-tokens 120000 --max-usd-micros 2000000` and explicit `--publish`. Positive attempt limits permit real Tirion usage. Publishing requires sandbox write access.
 
 ### Overnight scheduling
 
@@ -50,63 +118,33 @@ Use an external checkout and a full baseline SHA. The cycle uses `SONARQUBE_TOKE
 
 Resume with `npm run nightshift -- --repo PATH --resume RUN_ID --execute --json`, repeating `--publish` only if originally authorized. Use the same checkout and limits. `runs/<RUN_ID>/cycle.json` records the decision. A later read-only confirmation of an ambiguous publication is saved separately in `reconciliation.json`. Other unresolved operations require manual reconciliation.
 
-## Reproduce the recovery demo
+### Morning reports
 
-Use macOS or Linux with Git, Node.js 22.18 or newer and npm. The tests and demo need no provider credentials.
-
-```sh
-git clone https://github.com/Kianiket11/DawnPR.git
-cd DawnPR
-npm ci
-npm test
-npm run demo:crash
-```
-
-The supervisor runs an uninterrupted baseline, then kills a separate worker with `SIGKILL` after the repair checkpoint. A new worker resumes the same Omega run. Check the printed evidence directory and the three `PASS` lines.
-
-- The planner, repairer and reviewer each start once in the interrupted run.
-- The reviewer runs in a new process and the saved repair checkpoint stays unchanged.
-- The recovered output matches the uninterrupted baseline.
-
-Run `npm run coverage` for a coverage summary and `coverage/lcov.info`. The [CI workflow](.github/workflows/build.yml) generates coverage before scanning and waits for the quality gate.
-
-## Inspect live findings
-
-The [discovery CLI](scripts/discover.js) reads unresolved findings and quality gate conditions. To inspect the public evaluation repository, run either command from the DawnPR directory.
+From the repository root, replace `OVERNIGHT_RUN_ID` with the overnight schedule ID, not a child cycle ID:
 
 ```sh
-npm run discover -- --project Kianiket11_DawnPR-Sandbox --branch main
-npm run --silent discover -- --project Kianiket11_DawnPR-Sandbox --branch main --json
+npm run report -- --run-id OVERNIGHT_RUN_ID
+npm run --silent report -- --run-id OVERNIGHT_RUN_ID --json
+npm run report -- --run-id OVERNIGHT_RUN_ID --html
 ```
 
-A successful query exits with code 0 even when the target fails its gate. For automation, inspect `qualityGate.status` and `qualityGate.failedConditions`. The sandbox contains deliberately seeded examples. Its findings can change with the analyzed revision and rule profile.
+The default is a short summary. `--json` sends just the versioned report to stdout with npm’s `--silent`. `--html` writes `reports/OVERNIGHT_RUN_ID/morning-report.html` and `report.json` from the same snapshot. Open the HTML locally or print to PDF. The page works offline; following provider links requires network access. HTML times use Asia/Kolkata (IST); JSON retains exact UTC timestamps.
 
-Discovery is anonymous by default. For a private project, supply `SONARQUBE_TOKEN` through the environment and add `--auth`. Only use a trusted SonarQube origin with credentials. Keep tokens out of command arguments, Git and published logs.
+The CLI reads `runs/` without resuming workflows or contacting providers. The reusable API is `aggregateReport({ storageDir, runId })`. Invalid evidence fails without partial JSON. Output directories must be private (0700), files are 0600. Keep the hidden `.dawnpr-report.json` integrity manifest with the pair. Regeneration refuses symlinks, unrelated files or edited reports. A generation is published by directory rename, not two file replacements. After a hard interruption the public directory may temporarily be absent. Once no writer is running, inspect and move aside any `.RUN_ID.staging` directory, leave `.RUN_ID.previous` intact and rerun the command.
 
-## Implementation boundaries
+For **DEMO DATA** only, run `node scripts/report-preview.js` and open `.preview/demo.html`, `demo-failure.html`, `demo-historical.html` or `demo-reconciliation.html` in that directory. These synthetic previews do not use execution evidence. Both `.preview/` and `reports/` are ignored by Git.
 
-| Component | Responsibility |
-| --- | --- |
-| [Omega workflow](src/workflow/runner.js) | Hands fixture data from planner to repairer to reviewer. |
-| [Persistence](src/workflow/persistence.js) | Saves checkpoints and uses a SQLite writer lock to prevent concurrent recovery of one run. |
-| [Finding history](src/workflow/history.js) | Pass `history: true` to `startPlanning` or `startRepair` to enable history for that `storageDir`. Subsequent workflows detect `.finding-history/history.sqlite` automatically. Planning imports validated publications and previews the next finding; repair reserves it atomically. Reservations never expire, including after a crash. |
-| [SonarQube adapter](src/adapters/sonarqube.js) | Fetches findings and gate results with bounded requests. |
-| [Tirion adapter](src/adapters/tirion.js) | Runs a headless worker with execution limits and reports usage. |
-| [Workspace](src/workspace/repository.js) and [policy](src/workspace/policy.js) | Inspect a detached checkout against trusted snapshots and allow only approved source paths. |
+A selected finding may never be attempted. Regression success is not semantic approval; publication does not establish current review status. Monitoring counts observations, not new PRs, and reports the latest recorded results, not live status. A passing PR gate does not establish resolution on main.
 
-Git checkout isolation alone cannot contain arbitrary code. Stop the editor before inspecting changes. Workspace ownership and baseline snapshots currently live in the creating process. The fixture recovery demo does not establish recovery of a live repair workspace.
+Schema version 1 separates per-cycle discovery counts from unique findings and distinguishes session publications from historical observations. `null` means unknown. Times are recorded windows, not proof of continuous operation. An unfinished schedule with an intact journal is marked incomplete. Local checksums detect corruption, not deliberate replacement of the entire evidence set. Reports are limited to 512 cycles, 20,000 events, a 16 MiB journal and 8 MiB of JSON.
 
-## Publishing evidence
+The public exports omit raw checkpoints, lock files, credentials and private run directories. Generating a new report requires the original local evidence. To inspect the recorded run, use the linked snapshot or exported log.
 
-Keep raw run directories, checkpoints, lock files and credentials local. The root `runs/evidence/` directory reserves three filenames for reviewed exports from a real run.
+## Development tools
 
-| File | Intended contents |
-| --- | --- |
-| `night-shift.log` | Timestamped events, handoffs, failures and recovery |
-| `execution-summary.json` | Revisions, elapsed time, outcomes and measured usage |
-| `morning-report.md` | Verified results, rejected changes and next actions |
+Built for [WeMakeDevs Night Shift](https://www.wemakedevs.org/hackathons/nightshift). Tirion was the primary coding tool for the workflows, adapters, scheduler, verification, reporting and tests. It also generated repair candidates during live execution.
 
-Review each export for secrets, private paths and sensitive inputs before staging. Git ignore rules select filenames only. They do not sanitize contents. No overnight results are claimed here.
+ChatGPT assisted with architecture, implementation guidance, debugging, review, documentation and evidence preparation. Claude assisted with the Morning Brief design and initial HTML renderer. Tirion integrated and tested the renderer against the scheduler.
 
 ## License
 

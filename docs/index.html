@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="DawnPR overnight maintenance report: DawnPR opened 2 pull requests this session.">
+<title>DawnPR · Morning Brief · 20 Dec 2026</title>
+<style>
+:root{
+  --ink:#05070f; --bg:#0a0f21; --panel:#131a33; --panel-2:#1b2342; --paper-d:#241d18;
+  --cream:#efe3c6; --line:#e4d8ba; --muted:#aeb4cf;
+  --sea:#1d7f93; --gold:#ffcf4a; --red:#e2433c; --coral:#ff7a6b; --white:#fffdf6;
+  --display:Impact,Haettenschweiler,'Arial Narrow Bold','Franklin Gothic Heavy',sans-serif;
+  --body:ui-rounded,'SF Pro Rounded','Segoe UI',system-ui,-apple-system,'Trebuchet MS',sans-serif;
+  --mono:ui-monospace,'SF Mono','JetBrains Mono',Menlo,Consolas,'Liberation Mono',monospace;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;color:var(--cream);font:600 16px/1.5 var(--body);
+  background:var(--bg) radial-gradient(rgba(239,227,198,.08) 1.2px,transparent 1.5px) 0 0/9px 9px}
+h1,h2,h3,p{margin:0}
+a{color:var(--gold)}
+code{font:700 12.5px/1.5 var(--mono);overflow-wrap:anywhere}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+.box{border:4px solid var(--line);border-radius:6px;box-shadow:6px 6px 0 #000;background:var(--panel)}
+.kanji{font-family:'Hiragino Mincho ProN','Yu Mincho','Noto Serif JP',serif;font-weight:900}
+
+/* masthead */
+.mast{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:18px 0 14px;border-bottom:4px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;font:400 28px var(--display);letter-spacing:1px}
+.mast small{font:700 12px var(--mono);letter-spacing:.5px}
+.mast small b{background:var(--gold);color:var(--ink);padding:2px 8px;margin-right:8px}
+
+/* hero */
+.hero{position:relative;margin-top:22px;min-height:357px;overflow:hidden;
+  border:4px solid var(--line);box-shadow:8px 8px 0 #000;
+  background:
+    repeating-conic-gradient(from 0deg at 76% 78%,rgba(255,255,255,0) 0 5deg,rgba(255,200,140,.13) 5deg 6.2deg),
+    linear-gradient(180deg,#070b1c 0%,#1a1740 36%,#55244a 60%,#b53f3d 82%,#ff7a3d 100%)}
+.hero .copy{position:relative;z-index:2;padding:24px 32px 66px;max-width:min(700px,64%)}
+.stamp{display:inline-block;background:var(--gold);color:var(--ink);font:700 11px var(--mono);letter-spacing:1.6px;
+  text-transform:uppercase;padding:5px 10px;transform:rotate(-1.5deg)}
+.hero h1{font:400 clamp(54px,9.5vw,112px)/.92 var(--display);letter-spacing:2px;margin:14px 0 12px;
+  color:var(--gold);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:5px 5px 0 #000}
+.hero h1 span{display:block;color:var(--cream);font-size:.46em;line-height:1.2;letter-spacing:3px;margin-top:10px;
+  -webkit-text-stroke:2px var(--ink);text-shadow:3px 3px 0 #000}
+.lead{display:inline-block;background:rgba(10,15,33,.9);color:var(--cream);border:3px solid var(--line);padding:10px 14px;
+  font-weight:800;font-size:17px;max-width:30em}
+.tldr{display:block;margin-top:14px;max-width:38em;background:var(--ink);color:var(--cream);padding:10px 14px;
+  border:2px solid rgba(228,216,186,.35);font:500 13px/1.55 var(--mono)}
+.tldr b{color:var(--gold)}
+.sea{position:absolute;left:0;bottom:0;width:100%;height:150px;z-index:1}
+.captain{position:absolute;z-index:3;right:34px;bottom:34px;width:min(330px,38%)}
+.captain .bubble{margin-bottom:22px}
+.captain svg{display:block;width:150px;height:auto;margin-left:auto}
+
+/* bubbles */
+.bubble{position:relative;background:var(--white);color:var(--ink);border:3px solid var(--ink);border-radius:16px;padding:11px 14px;
+  font-weight:800;font-size:15px;line-height:1.35}
+.bubble:after{content:"";position:absolute;left:28px;bottom:-12px;width:18px;height:18px;background:var(--white);
+  border-right:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg)}
+.captain .bubble:after{left:auto;right:56px}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:34px 0 46px}
+.stat{padding:14px 16px;transform:rotate(-.8deg)}
+.stat:nth-child(even){transform:rotate(.8deg);background:var(--panel-2)}
+.stat strong{display:block;font:400 44px/1 var(--display);letter-spacing:1px;color:var(--gold)}
+.stat small{font:700 11.5px var(--mono);text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+
+h2.sec{font:400 38px/1.05 var(--display);letter-spacing:1.5px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h2.sec .kanji{font-size:20px;background:var(--gold);color:var(--ink);padding:1px 9px;letter-spacing:2px}
+.sub{font-size:14.5px;margin:4px 0 20px;font-weight:700;color:var(--muted)}
+
+/* manga page */
+.page{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;margin-bottom:54px}
+.mp{position:relative;display:flex;flex-direction:column;gap:14px;min-width:0;padding:22px 20px 16px;
+  border:4px solid var(--line);background:var(--panel);transform:skewX(-2.5deg);overflow:hidden;box-shadow:5px 5px 0 #000}
+.mp>*{transform:skewX(2.5deg)}
+.mp.a{grid-column:span 2;background:var(--panel) radial-gradient(rgba(239,227,198,.14) 1.4px,transparent 1.7px) 0 0/8px 8px}
+.mp.b{grid-column:span 4;background:repeating-conic-gradient(from 0deg at 85% 90%,#131a33 0 6deg,#2b2452 6deg 7.4deg)}
+.mp.c{grid-column:span 3;background:#000;color:var(--cream)}
+.mp.d{grid-column:span 3;background:#0e3340 radial-gradient(rgba(29,127,147,.5) 1.4px,transparent 1.7px) 0 0/8px 8px}
+.mp.e{grid-column:span 6;background:linear-gradient(100deg,#2a1f4a,#7a2f4d 55%,#c2453a)}
+.mp .no{position:absolute;top:0;left:0;background:var(--gold);color:var(--ink);font:700 12px var(--mono);padding:3px 11px 3px 9px}
+.sfx{font:400 54px/.95 var(--display);letter-spacing:2px;color:var(--coral);-webkit-text-stroke:2px var(--ink);
+  paint-order:stroke fill;text-shadow:3px 3px 0 var(--ink);transform:skewX(2.5deg) rotate(-5deg);align-self:flex-start;margin-top:8px}
+.mp.c .sfx{color:var(--gold)}
+.who{font:700 11px var(--mono);letter-spacing:1.2px;text-transform:uppercase}
+.cap{margin-top:auto;border:2px solid var(--ink);background:var(--gold);color:var(--ink);padding:7px 10px;font:700 12px/1.5 var(--mono)}
+
+/* poster + ledger */
+.cols{display:grid;grid-template-columns:1.55fr 1fr;gap:26px;margin-bottom:54px}
+.cols>*{min-width:0}
+.poster{position:relative;padding:26px 28px 28px;background:var(--paper-d);
+  background-image:radial-gradient(rgba(239,227,198,.09) 1.2px,transparent 1.5px);background-size:8px 8px;
+  border:5px solid var(--line);box-shadow:8px 8px 0 #000;outline:3px dashed rgba(228,216,186,.45);outline-offset:-16px}
+.poster .wanted{font:400 clamp(46px,8vw,78px)/.9 var(--display);letter-spacing:4px;text-align:center;color:var(--gold);
+  -webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:4px 4px 0 #000}
+.poster .tagline{text-align:center;font:700 12px var(--mono);letter-spacing:1.4px;text-transform:uppercase;margin:6px 0 16px;color:var(--muted)}
+.poster h3{font:400 32px/1.1 var(--display);letter-spacing:1px;text-align:center;color:var(--coral)}
+.poster .where{text-align:center;font:700 12px var(--mono);margin:6px 0 14px;color:var(--muted)}
+.poster p.desc{font-size:15.5px;text-align:center;max-width:34em;margin:0 auto}
+pre{margin:18px 0 14px;background:var(--ink);color:var(--cream);border:2px solid rgba(228,216,186,.35);padding:14px;
+  white-space:pre-wrap;overflow-wrap:anywhere;font:500 13px/1.6 var(--mono)}
+pre .del{color:#ff9a8a}
+pre .add{color:#8ff0bf}
+.note{background:var(--panel);border:3px solid var(--line);padding:10px 14px;font-size:14.5px}
+.note b{background:var(--gold);color:var(--ink);padding:0 6px}
+.bounty{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+.bounty .reward{font:400 26px var(--display);letter-spacing:1.5px}
+.cta{display:inline-block;background:var(--red);color:var(--white);text-decoration:none;border:4px solid var(--line);
+  box-shadow:4px 4px 0 #000;padding:9px 18px;font:400 22px var(--display);letter-spacing:1.5px}
+.cta:hover,button:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 #000}
+.flagtag{position:absolute;top:-14px;right:20px;background:var(--red);color:var(--white);font:700 12px var(--mono);
+  letter-spacing:1.4px;padding:5px 12px;border:3px solid var(--line);transform:rotate(3deg);text-transform:uppercase}
+
+.ledger{padding:22px 22px 14px;background:var(--panel);align-self:start}
+.ledger .stamp{background:var(--red);color:var(--white)}
+.ledger h3{font:400 30px/1.05 var(--display);letter-spacing:1px;margin:10px 0 8px}
+.ledger ul{list-style:none;margin:0;padding:0}
+.ledger li{position:relative;padding:11px 0 11px 34px;border-top:2px dashed rgba(228,216,186,.3);font-size:14.5px}
+.ledger li:before{content:"?";position:absolute;left:0;top:9px;width:24px;height:24px;border:3px solid var(--ink);
+  border-radius:50%;background:var(--gold);color:var(--ink);font:400 17px/18px var(--display);text-align:center}
+
+/* remaining bounties */
+.mini-wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:6px 0 54px}
+.mini{position:relative;padding:18px 14px 14px;background:var(--paper-d);border:4px solid var(--line);box-shadow:5px 5px 0 #000;
+  background-image:radial-gradient(rgba(239,227,198,.09) 1.2px,transparent 1.5px);background-size:8px 8px;min-width:0}
+.mini:nth-child(odd){transform:rotate(-1.2deg)}
+.mini:nth-child(even){transform:rotate(1.2deg)}
+.mini .rule{font:400 30px/1 var(--display);letter-spacing:1.5px;color:var(--gold)}
+.mini p{font-size:14px;margin:6px 0 10px;min-height:42px}
+.mini code{display:block;background:var(--ink);color:var(--cream);padding:3px 8px}
+.mini .free{position:absolute;top:-12px;right:-8px;background:var(--red);color:var(--white);font:700 10px var(--mono);
+  letter-spacing:1px;padding:3px 8px;border:3px solid var(--line);transform:rotate(6deg)}
+
+.joke{font:500 12px/1.5 var(--mono);color:#8ff0bf}
+.mini .joke{display:block;margin-top:8px}
+.jokebox{padding:22px 24px;margin:0 0 40px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;background:var(--panel-2)}
+.jtext{font:400 28px/1.25 var(--display);letter-spacing:1px;max-width:34em}
+
+a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.skip{position:absolute;left:-9999px;top:8px;background:var(--gold);color:var(--ink);padding:8px 14px;font:700 13px var(--mono);z-index:10}
+.skip:focus{left:8px}
+
+/* log */
+.log{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:0 0 22px}
+.entry{padding:14px 16px;min-width:0;background:var(--panel)}
+.entry .who{display:block;margin-bottom:6px;background:var(--gold);color:var(--ink);padding:2px 8px;width:max-content;max-width:100%}
+.entry p{font-size:14px}
+.links{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 40px;font-weight:800}
+
+footer{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;
+  border-top:4px solid var(--line);padding:16px 0 44px;font:700 12px var(--mono);color:var(--muted)}
+button{background:var(--panel);color:var(--cream);border:3px solid var(--line);box-shadow:3px 3px 0 #000;padding:7px 14px;cursor:pointer;font:700 12px var(--mono)}
+
+@media(max-width:860px){
+  .cols{grid-template-columns:1fr}
+  .stats,.mini-wrap{grid-template-columns:1fr 1fr}
+  .hero .copy{padding:24px 18px 24px;max-width:none}
+  .hero{min-height:0}
+  .sea{height:90px;opacity:.9}
+  .captain{position:relative;right:auto;bottom:auto;width:auto;padding:0 18px 100px;z-index:3}
+  .captain svg{width:120px;margin-left:0}
+  .captain .bubble:after{right:auto;left:40px}
+  .page{grid-template-columns:1fr}
+  .mp,.mp.a,.mp.b,.mp.c,.mp.d,.mp.e{grid-column:auto;transform:none}
+  .mp>*,.sfx{transform:none}
+  .sfx{transform:rotate(-4deg)}
+}
+@media(max-width:520px){.stats,.mini-wrap{grid-template-columns:1fr}.stat,.mini{transform:none!important}}
+
+/* ---- Phase 7C.2 additions (same visual language) ---- */
+.badge{display:inline-flex;align-items:center;gap:5px;font:700 11px/1.2 var(--mono);letter-spacing:.4px;padding:3px 8px;border:2px solid var(--ink);white-space:nowrap}
+.badge i{font-style:normal}
+.b-ok{background:#8ff0bf;color:#05230f}.b-bad{background:#ff9a8a;color:#2a0603}.b-warn{background:var(--gold);color:var(--ink)}.b-neutral{background:#c9cde0;color:var(--ink)}
+.badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.demo{background:var(--red);color:var(--white);border:4px solid var(--line);padding:10px 14px;margin-top:16px;font:700 14px var(--mono);text-align:center;letter-spacing:1px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:14px;font:600 12px/1.5 var(--mono);color:var(--cream)}
+.meta span{background:rgba(5,7,15,.75);border:2px solid rgba(228,216,186,.35);padding:2px 8px;overflow-wrap:anywhere}
+.meta b{color:var(--gold)}
+.stats{grid-template-columns:repeat(4,1fr)}
+.stat strong{font-size:38px;overflow-wrap:anywhere}
+.stat strong.small{font-size:24px}
+.orders{list-style:none;margin:0 0 54px;padding:0;display:grid;gap:12px}
+.order{padding:14px 16px 12px;background:var(--panel);display:grid;gap:6px;min-width:0}
+.order h3{font:400 22px/1.15 var(--display);letter-spacing:1px}
+.order p{font-size:14.5px}
+.order .act{background:var(--gold);color:var(--ink);padding:5px 10px;font:700 12.5px/1.5 var(--mono)}
+.order.p1{border-color:var(--red)}
+.prio{font:700 11px var(--mono);letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.bounties{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:26px;margin-bottom:30px}
+.bounties .poster{min-width:0}
+.bounties .poster .wanted{font-size:clamp(40px,7vw,64px)}
+.poster .facts{display:grid;gap:6px;margin:14px 0;font:600 12.5px/1.5 var(--mono)}
+.poster .facts div{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+.poster .badges{justify-content:center}
+.poster code,.entry code,.order code{overflow-wrap:anywhere;word-break:break-all}
+.empty{padding:22px;background:var(--panel);margin-bottom:54px}
+.empty h3{font:400 28px var(--display);letter-spacing:1px;color:var(--gold)}
+.keep{margin:0 0 54px;padding:14px 16px;background:var(--ink);border:2px solid rgba(228,216,186,.35);font:500 13px/1.6 var(--mono)}
+.panelstats{display:flex;flex-wrap:wrap;gap:6px}
+.cols .ledger li:before{content:"!"}
+.ledger li.ok:before{content:"✓"}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:26px;margin-bottom:54px}
+.grid2>*{min-width:0}
+dl.kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:0;margin:0;font-size:14px}
+dl.kv dt,dl.kv dd{margin:0;padding:7px 0;border-top:2px dashed rgba(228,216,186,.25);overflow-wrap:anywhere}
+dl.kv dt{color:var(--muted);font:700 11.5px/1.6 var(--mono);text-transform:uppercase;letter-spacing:.5px}
+dl.kv dd{font-weight:800}
+.meter{margin:10px 0 14px}
+.meter .lbl{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font:700 12px var(--mono);margin-bottom:4px}
+.bar{height:16px;background:var(--ink);border:3px solid var(--line);overflow:hidden}
+.bar>span{display:block;height:100%;background:var(--sea)}
+.bar.over>span{background:var(--red)}
+.split{display:flex;height:22px;border:3px solid var(--line);overflow:hidden;margin:8px 0}
+.split span{display:block;height:100%}
+.sw-work{background:var(--sea)}.sw-idle{background:var(--gold)}.sw-gap{background:var(--red)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font:700 11.5px var(--mono)}
+.legend i{display:inline-block;width:12px;height:12px;border:2px solid var(--ink);margin-right:5px;vertical-align:-1px}
+.warn{background:#3a1410;border:3px solid var(--red);padding:10px 14px;margin:12px 0;font-size:14.5px}
+.calm{background:var(--panel);border:3px solid var(--line);padding:10px 14px;margin:12px 0;font-size:14.5px}
+.voyage{list-style:none;margin:0 0 20px;padding:0 0 0 30px;position:relative}
+.voyage:before{content:"";position:absolute;left:11px;top:6px;bottom:6px;border-left:4px dotted rgba(228,216,186,.55)}
+.voyage li{position:relative;margin:0 0 12px;padding:10px 14px;background:var(--panel);border:3px solid var(--line);min-width:0}
+.voyage li:before{content:attr(data-icon);position:absolute;left:-30px;top:8px;width:26px;height:26px;border:3px solid var(--ink);border-radius:50%;background:var(--gold);color:var(--ink);font:700 12px/20px var(--mono);text-align:center}
+.voyage li.bad:before{background:#ff9a8a}.voyage li.ok:before{background:#8ff0bf}.voyage li.mute{opacity:.9;background:var(--panel-2)}
+.voyage time{font:700 11.5px var(--mono);color:var(--muted);display:block}
+.voyage .t{font-weight:800;font-size:14.5px;overflow-wrap:anywhere}
+details{background:var(--panel);border:3px solid var(--line);padding:8px 14px;margin:0 0 18px}
+details>summary{cursor:pointer;font:700 12.5px var(--mono);padding:4px 0}
+details>summary:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+details[open]>summary{margin-bottom:8px}
+.ids{display:grid;gap:10px;font-size:13px}
+.ids div{border-top:2px dashed rgba(228,216,186,.25);padding-top:8px}
+.prev{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin:0 0 20px}
+.prev .mini{transform:none!important}
+.mini .rule.num{font-size:44px}
+.footer-note{flex-basis:100%}
+.nojs-note{display:none}
+@media(max-width:860px){.stats{grid-template-columns:1fr 1fr}.voyage{padding-left:26px}}
+@media(max-width:520px){.stats{grid-template-columns:1fr}.logo{font-size:24px}.hero .copy{padding:20px 14px}dl.kv{grid-template-columns:1fr}.cta{font-size:19px}}
+@media(max-width:360px){.wrap{padding:0 12px}h2.sec{font-size:30px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.cta:hover,button:hover{transform:none}}
+@media print{
+  *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  button,.skip{display:none}
+  body{zoom:.7}
+  details{break-inside:auto}
+  .jokebox,.mp,.poster,.mini,.stat,.entry,.order,.voyage li,.ledger,.meter{break-inside:avoid}
+  .hero{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#brief">Skip to report</a>
+<main class="wrap" id="brief">
+
+<header class="mast">
+  <div class="logo">
+    <svg width="38" height="30" viewBox="0 0 38 30" aria-hidden="true"><path d="M2 2h34v20H2z" fill="#fffdf6" stroke="#16110f" stroke-width="3"/><path d="M8 22a11 11 0 0 1 22 0z" fill="#ff7a3d" stroke="#16110f" stroke-width="2"/><path d="M19 2V0" stroke="#16110f" stroke-width="3"/></svg>
+    DawnPR
+  </div>
+  <small><b class="kanji">朝刊</b>MORNING EDITION · 20 Dec 2026 · IST</small>
+</header>
+
+<section class="hero" aria-labelledby="headline">
+  <div class="copy">
+    <span class="stamp">Session completed</span>
+    <h1 id="headline">Morning Brief<span>2 new PRs</span></h1>
+    <p class="lead">DawnPR opened 2 pull requests this session.</p>
+    <p class="tldr"><b>TL;DR</b> · 2 regression-verified repairs, 2 new PRs, 18/18 candidate tests passed. Merge decisions are yours. Not proven: that SonarQube considers any finding gone from main.</p>
+    <div class="meta"><span>Repository <b>Kianiket11/DawnPR-Sandbox</b></span><span>Branch <b>main</b></span><span>Baseline <b>35ae24c</b></span><span>New PRs <b>2</b></span><span>Action items <b>5</b></span><span>Elapsed <b>6 h 30 min</b></span><span>Evidence <b>complete</b></span></div>
+  </div>
+
+  <svg class="sea" aria-hidden="true" viewBox="0 0 1400 150" preserveAspectRatio="none">
+    <circle cx="1000" cy="62" r="56" fill="#fff0a8" stroke="#16110f" stroke-width="4"/>
+    <path d="M0 70c60-24 120 24 180 0s120 24 180 0 120 24 180 0 120 24 180 0 120 24 180 0 120 24 180 0 120 24 180 0 120 24 180 0V150H0z" fill="#0e3b4a" stroke="#16110f" stroke-width="4"/>
+    <path d="M0 108c70-20 140 20 210 0s140 20 210 0 140 20 210 0 140 20 210 0 140 20 210 0 140 20 210 0V150H0z" fill="#06232d" stroke="#16110f" stroke-width="4"/>
+  </svg>
+
+  <div class="captain">
+    <div class="bubble">Bounty spotted! Check the ship’s log, Captain.</div>
+    <svg viewBox="0 0 120 130" aria-label="Cap'n Bolt, the DawnPR crew robot">
+      <path d="M60 4v14" stroke="#16110f" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="6" r="6" fill="#ffcf4a" stroke="#16110f" stroke-width="4"/>
+      <rect x="22" y="22" width="76" height="62" rx="26" fill="#e9f1f4" stroke="#16110f" stroke-width="5"/>
+      <path d="M22 44c10-12 66-12 76 0v-4c-10-16-66-16-76 0z" fill="#d6322e" stroke="#16110f" stroke-width="4"/>
+      <path d="M98 42l14 8-14 4" fill="#d6322e" stroke="#16110f" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="46" cy="62" r="9" fill="#fff" stroke="#16110f" stroke-width="4"/><circle cx="48" cy="63" r="4" fill="#16110f"/>
+      <circle cx="76" cy="62" r="9" fill="#fff" stroke="#16110f" stroke-width="4"/><circle cx="78" cy="63" r="4" fill="#16110f"/>
+      <path d="M48 76q13 10 26 0" fill="none" stroke="#16110f" stroke-width="4" stroke-linecap="round"/>
+      <rect x="34" y="88" width="52" height="34" rx="10" fill="#1d7f93" stroke="#16110f" stroke-width="5"/>
+      <circle cx="60" cy="105" r="8" fill="#ffcf4a" stroke="#16110f" stroke-width="3"/>
+    </svg>
+  </div>
+</section>
+
+<h2 class="sec" style="margin-top:34px">Awaiting the Captain’s orders <span class="kanji">令</span></h2>
+<p class="sub">Read-only report. Nothing here merges, approves or retries anything for you.</p>
+<ol class="orders"><li class="box order p3"><span class="prio">Priority 3 · Review status</span>
+<h3>PR #2: check review status</h3><p>Review status is not recorded. Passing tests do not establish correctness.</p>
+<p class="act">Do this: Check the diff and reviews on GitHub before merging.</p><p><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/2" target="_blank" rel="noopener noreferrer">View pull request #2 ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/actions/runs/50660318398" target="_blank" rel="noopener noreferrer">View GitHub Actions ↗</a> · <a href="https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR-Sandbox&amp;pullRequest=2" target="_blank" rel="noopener noreferrer">View SonarQube ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/commit/9c87fd834b5124a815097ce1ac5c3e48ac9a7664" target="_blank" rel="noopener noreferrer">View commit 9c87fd8 ↗</a></p></li><li class="box order p3"><span class="prio">Priority 3 · Review status</span>
+<h3>PR #3: check review status</h3><p>Review status is not recorded. Passing tests do not establish correctness.</p>
+<p class="act">Do this: Check the diff and reviews on GitHub before merging.</p><p><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/3" target="_blank" rel="noopener noreferrer">View pull request #3 ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/actions/runs/50662037983" target="_blank" rel="noopener noreferrer">View GitHub Actions ↗</a> · <a href="https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR-Sandbox&amp;pullRequest=3" target="_blank" rel="noopener noreferrer">View SonarQube ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/commit/c2816073ab1b80cc049a75e16ec347b46e65e1ce" target="_blank" rel="noopener noreferrer">View commit c281607 ↗</a></p></li><li class="box order p4"><span class="prio">Priority 4 · Unverified result</span>
+<h3>PR #1: SonarQube result is unverified</h3><p>No confirmed pass or failure for this revision.</p>
+<p class="act">Do this: Check the quality gate on SonarQube yourself.</p><p><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/1" target="_blank" rel="noopener noreferrer">View pull request #1 ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/actions/runs/50597828204" target="_blank" rel="noopener noreferrer">View GitHub Actions ↗</a> · <a href="https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR-Sandbox&amp;pullRequest=1" target="_blank" rel="noopener noreferrer">View SonarQube ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/commit/9d11d569e4f278f3ea36b7257ddb0d16aa956d48" target="_blank" rel="noopener noreferrer">View commit 9d11d56 ↗</a></p></li><li class="box order p4"><span class="prio">Priority 4 · Unverified result</span>
+<h3>PR #2: SonarQube result is unverified</h3><p>No confirmed pass or failure for this revision.</p>
+<p class="act">Do this: Check the quality gate on SonarQube yourself.</p><p><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/2" target="_blank" rel="noopener noreferrer">View pull request #2 ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/actions/runs/50660318398" target="_blank" rel="noopener noreferrer">View GitHub Actions ↗</a> · <a href="https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR-Sandbox&amp;pullRequest=2" target="_blank" rel="noopener noreferrer">View SonarQube ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/commit/9c87fd834b5124a815097ce1ac5c3e48ac9a7664" target="_blank" rel="noopener noreferrer">View commit 9c87fd8 ↗</a></p></li><li class="box order p4"><span class="prio">Priority 4 · Unverified result</span>
+<h3>PR #3: SonarQube result is unverified</h3><p>No confirmed pass or failure for this revision.</p>
+<p class="act">Do this: Check the quality gate on SonarQube yourself.</p><p><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/3" target="_blank" rel="noopener noreferrer">View pull request #3 ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/actions/runs/50662037983" target="_blank" rel="noopener noreferrer">View GitHub Actions ↗</a> · <a href="https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR-Sandbox&amp;pullRequest=3" target="_blank" rel="noopener noreferrer">View SonarQube ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/commit/c2816073ab1b80cc049a75e16ec347b46e65e1ce" target="_blank" rel="noopener noreferrer">View commit c281607 ↗</a></p></li></ol>
+
+<h2 class="sec">By the numbers <span class="kanji">数</span></h2>
+<div class="stats" style="margin-top:14px"><div class="box stat"><strong>5</strong><small>Unique findings discovered</small></div><div class="box stat"><strong>1</strong><small>Eligible (latest poll)</small></div><div class="box stat"><strong>3</strong><small>Repair attempts</small></div><div class="box stat"><strong>2</strong><small>Regression verified</small></div><div class="box stat"><strong>2</strong><small>New pull requests</small></div><div class="box stat"><strong>18 / 18</strong><small>Candidate tests</small></div><div class="box stat"><strong>1</strong><small>Repairs failed or rejected</small></div><div class="box stat"><strong>$0.160035</strong><small>Estimated AI cost</small></div></div>
+
+<h2 class="sec">The night in five panels <span class="kanji">夜</span></h2>
+<p class="sub">Every panel reflects recorded evidence. A skipped, failed or unverified stage never looks like a win.</p>
+<div class="page"><div class="mp a"><span class="no">1</span>
+<div class="sfx" aria-hidden="true">SCAN!</div>
+<div class="who">DawnPR · Discovery</div>
+<div><span class="badge b-ok"><i aria-hidden="true">✓</i> Succeeded</span></div>
+<div class="bubble">5 unique findings seen over 26 polls.</div>
+<div class="cap">Eligible at last poll: <b>1</b> · excluded <b>4</b></div>
+<div class="joke">// not a bug, an “eligible finding”</div></div><div class="mp b"><span class="no">2</span>
+<div class="sfx" aria-hidden="true">PLAN!</div>
+<div class="who">DawnPR · Planning</div>
+<div><span class="badge b-ok"><i aria-hidden="true">✓</i> Succeeded</span></div>
+<div class="bubble">26 cycles planned a repair; 0 found nothing eligible.</div>
+<div class="cap">Selected: <b>4</b> · history-excluded <b>4</b></div>
+<div class="joke">// if (x) return a; else return a;  ← peak commitment</div></div><div class="mp c"><span class="no">3</span>
+<div class="sfx" aria-hidden="true">HALF!</div>
+<div class="who">Tirion · Repair</div>
+<div><span class="badge b-warn"><i aria-hidden="true">◐</i> Partially successful</span></div>
+<div class="bubble">3 repair attempts: 2 candidates, 1 rejected, 0 failed.</div>
+<div class="cap">Authorized attempts: <b>3</b> · verified <b>2</b></div>
+<div class="joke">// trust the log, not the legend.</div></div><div class="mp d"><span class="no">4</span>
+<div class="sfx" aria-hidden="true">CLANK!</div>
+<div class="who">Docker · Verification</div>
+<div><span class="badge b-ok"><i aria-hidden="true">✓</i> Succeeded</span></div>
+<div class="bubble">18 of 18 candidate tests passed.</div>
+<div class="cap">Blocked: <b>0</b> verifications rejected</div>
+<div class="joke">// no force-push. we’re pirates, not animals.</div></div><div class="mp e"><span class="no">5</span>
+<div class="sfx" aria-hidden="true">HMM…</div>
+<div class="who">DawnPR · Publication &amp; monitoring</div>
+<div><span class="badge b-neutral"><i aria-hidden="true">?</i> Unverified</span></div>
+<div class="bubble">2 new pull requests opened. Review and merging are yours.</div>
+<div class="cap">GitHub: <b>passed</b> · SonarQube: <b>unverified</b> · watching 1 earlier</div>
+<div class="joke">// check the signal flags, Captain.</div></div></div>
+
+<h2 class="sec">Today’s bounty <span class="kanji">賞</span></h2>
+<p class="sub">3 repair attempts recorded. Check the changes on GitHub before you merge.</p>
+<div class="bounties"><article class="poster"><span class="flagtag">Rejected</span>
+<div class="wanted">WANTED</div>
+<div class="tagline">Dead or… refactored</div>
+<h3>A binary operator has identical operands. Do not guess a different operand.</h3>
+<div class="where">javascript:S1764 · finding AaKM0hVFsHYeWLqgcnOb</div>
+<div class="facts">
+<div class="badges">planning <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span> repair <span class="badge b-bad"><i aria-hidden="true">✗</i> Rejected</span> verification <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span> publication <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div>
+<div>Baseline: not recorded</div>
+<div>Candidate: not recorded</div>
+<div>No pull request from this cycle.</div>
+</div>
+<p class="note"><b>Not in the sanitized report</b> · file, line, severity, patch statistics and per-repair cost. The raw patch is never copied here.</p>
+
+<p class="where">Human review is required before merging. Semantic review: unverified.</p>
+</article><article class="poster"><span class="flagtag">Published</span>
+<div class="wanted">WANTED</div>
+<div class="tagline">Dead or… refactored</div>
+<h3>An expression has no effect. Preserve evaluation with observable side effects.</h3>
+<div class="where">javascript:S905 · finding AaKM0hVFsHYeWLqgcnOc</div>
+<div class="facts">
+<div class="badges">planning <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span> repair <span class="badge b-ok"><i aria-hidden="true">✓</i> Candidate ready</span> verification <span class="badge b-ok"><i aria-hidden="true">✓</i> Regression passed</span> publication <span class="badge b-ok"><i aria-hidden="true">✓</i> Published</span></div>
+<div>Baseline: 9/9 passed</div>
+<div>Candidate: 9/9 passed</div>
+<div class="badges">PR #2 <span class="badge b-neutral"><i aria-hidden="true">○</i> Open</span> · Actions <span class="badge b-ok"><i aria-hidden="true">✓</i> Passed</span> · SonarQube <span class="badge b-neutral"><i aria-hidden="true">?</i> Unverified</span></div>
+<div>Commit <code>9c87fd8</code> · Observed 2026-12-21 05:33:14 IST</div>
+</div>
+<p class="note"><b>Not in the sanitized report</b> · file, line, severity, patch statistics and per-repair cost. The raw patch is never copied here.</p>
+<div class="bounty"><span class="reward"><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/2/files" target="_blank" rel="noopener noreferrer">Review changes on GitHub ↗</a></span></div><p class="where"><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/2" target="_blank" rel="noopener noreferrer">View pull request #2 ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/actions/runs/50660318398" target="_blank" rel="noopener noreferrer">View GitHub Actions ↗</a> · <a href="https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR-Sandbox&amp;pullRequest=2" target="_blank" rel="noopener noreferrer">View SonarQube ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/commit/9c87fd834b5124a815097ce1ac5c3e48ac9a7664" target="_blank" rel="noopener noreferrer">View commit 9c87fd8 ↗</a></p>
+<p class="where">Human review is required before merging. Semantic review: unverified.</p>
+</article><article class="poster"><span class="flagtag">Published</span>
+<div class="wanted">WANTED</div>
+<div class="tagline">Dead or… refactored</div>
+<h3>A side-effect-free return value is ignored. Do not invent new behavior.</h3>
+<div class="where">javascript:S2201 · finding AaKM0hTpsHYeWLqgcnOZ</div>
+<div class="facts">
+<div class="badges">planning <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span> repair <span class="badge b-ok"><i aria-hidden="true">✓</i> Candidate ready</span> verification <span class="badge b-ok"><i aria-hidden="true">✓</i> Regression passed</span> publication <span class="badge b-ok"><i aria-hidden="true">✓</i> Published</span></div>
+<div>Baseline: 9/9 passed</div>
+<div>Candidate: 9/9 passed</div>
+<div class="badges">PR #3 <span class="badge b-neutral"><i aria-hidden="true">○</i> Open</span> · Actions <span class="badge b-ok"><i aria-hidden="true">✓</i> Passed</span> · SonarQube <span class="badge b-neutral"><i aria-hidden="true">?</i> Unverified</span></div>
+<div>Commit <code>c281607</code> · Observed 2026-12-21 05:33:13 IST</div>
+</div>
+<p class="note"><b>Not in the sanitized report</b> · file, line, severity, patch statistics and per-repair cost. The raw patch is never copied here.</p>
+<div class="bounty"><span class="reward"><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/3/files" target="_blank" rel="noopener noreferrer">Review changes on GitHub ↗</a></span></div><p class="where"><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/3" target="_blank" rel="noopener noreferrer">View pull request #3 ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/actions/runs/50662037983" target="_blank" rel="noopener noreferrer">View GitHub Actions ↗</a> · <a href="https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR-Sandbox&amp;pullRequest=3" target="_blank" rel="noopener noreferrer">View SonarQube ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/commit/c2816073ab1b80cc049a75e16ec347b46e65e1ce" target="_blank" rel="noopener noreferrer">View commit c281607 ↗</a></p>
+<p class="where">Human review is required before merging. Semantic review: unverified.</p>
+</article></div>
+
+<div class="grid2">
+  <aside class="box ledger" style="width:100%"><span class="stamp">Captain’s confession</span><h3>What this brief can’t claim</h3><ul><li><b>Needs a look.</b> The SonarQube pull request quality gate has not confirmed a pass for every pull request.</li><li><b>Heads up.</b> Human review is required by policy. This report does not establish approval status.</li><li><b>Needs a look.</b> At least one cycle ended failed or rejected. Review the ship’s log before trusting the night.</li><li><b>1 candidate rejected.</b> Policy or inspection did not approve it.</li><li><b>Resolution on main is unverified.</b> A passing PR check does not prove the finding is gone from main.</li><li><b>Semantic approval is unverified.</b> Passing tests are not the same as correct. A human should read the diff.</li><li class="ok"><b>Human review is required</b> before merging any generated change.</li></ul></aside>
+  <aside class="box ledger" style="width:100%"><span class="stamp">Evidence integrity</span><h3>Can this report be trusted?</h3><dl class="kv"><dt>Session</dt><dd>3b35846d-09d2-450c-8538-94be304f5d07</dd><dt>Baseline commit</dt><dd>35ae24c</dd><dt>Evidence</dt><dd>Complete</dd><dt>Recorded restarts</dt><dd>0</dd><dt>Unobserved time</dt><dd>0 ms</dd><dt>Late wake-ups</dt><dd>0</dd><dt>Completed cycles requiring reconciliation</dt><dd>0</dd><dt>Reconciliation required</dt><dd>No</dd></dl><div class="calm">No restart was recorded in this session. Crash recovery was not exercised here.</div></aside>
+</div>
+
+<h2 class="sec">The overnight voyage <span class="kanji">航</span></h2>
+<p class="sub">Chronological record of what the schedule logged. Repetitive polling is grouped.</p>
+<div role="img" aria-label="Recorded duration split"><div class="split"><span class="sw-work" style="width:1.12%"></span><span class="sw-idle" style="width:98.88%"></span></div>
+<div class="legend"><span><i class="sw-work"></i>Recorded work window: 4 min 22 s</span><span><i class="sw-idle"></i>Scheduled idle: 6 h 25 min</span><span><i class="sw-gap"></i>Unobserved: 0 ms</span></div></div><ol class="voyage"><li class="" data-icon="⚓"><time datetime="2026-12-20T17:45:28.778Z" title="2026-12-20T17:45:28.778Z">2026-12-20 23:15:28 IST</time>
+<div class="t">Session started </div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T17:45:28.787Z" title="2026-12-20T17:45:28.787Z">2026-12-20 23:15:28 IST</time>
+<div class="t">Cycle began </div></li><li class="" data-icon="✦"><time datetime="2026-12-20T17:45:28.812Z" title="2026-12-20T17:45:28.812Z">2026-12-20 23:15:28 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T17:45:31.387Z" title="2026-12-20T17:45:31.387Z">2026-12-20 23:15:31 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="" data-icon="⚡"><time datetime="2026-12-20T17:45:36.101Z" title="2026-12-20T17:45:36.101Z">2026-12-20 23:15:36 IST</time>
+<div class="t">Repair started </div></li><li class="mute" data-icon="¤"><time datetime="2026-12-20T17:45:48.977Z" title="2026-12-20T17:45:48.977Z">2026-12-20 23:15:48 IST</time>
+<div class="t">Tirion usage recorded </div></li><li class="bad" data-icon="✦"><time datetime="2026-12-20T17:45:49.030Z" title="2026-12-20T17:45:49.030Z">2026-12-20 23:15:49 IST</time>
+<div class="t">Repair rejected <span class="badge b-bad"><i aria-hidden="true">✗</i> Rejected</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T17:45:49.040Z" title="2026-12-20T17:45:49.040Z">2026-12-20 23:15:49 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T17:45:49.049Z" title="2026-12-20T17:45:49.049Z">2026-12-20 23:15:49 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="bad" data-icon="■"><time datetime="2026-12-20T17:45:49.068Z" title="2026-12-20T17:45:49.068Z">2026-12-20 23:15:49 IST</time>
+<div class="t">Cycle completed <span class="badge b-bad"><i aria-hidden="true">✗</i> Rejected</span></div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T17:45:50.341Z" title="2026-12-20T17:45:50.341Z">2026-12-20 23:15:50 IST</time>
+<div class="t">GitHub Actions and SonarQube observed </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T17:45:50.348Z" title="2026-12-20T17:45:50.348Z">2026-12-20 23:15:50 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T17:45:50.355Z" title="2026-12-20T17:45:50.355Z">2026-12-20 23:15:50 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 23:30:49 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T18:00:49.079Z" title="2026-12-20T18:00:49.079Z">2026-12-20 23:30:49 IST</time>
+<div class="t">Cycle began </div></li><li class="" data-icon="✦"><time datetime="2026-12-20T18:00:49.110Z" title="2026-12-20T18:00:49.110Z">2026-12-20 23:30:49 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:00:52.027Z" title="2026-12-20T18:00:52.027Z">2026-12-20 23:30:52 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="" data-icon="⚡"><time datetime="2026-12-20T18:00:56.716Z" title="2026-12-20T18:00:56.716Z">2026-12-20 23:30:56 IST</time>
+<div class="t">Repair started </div></li><li class="mute" data-icon="¤"><time datetime="2026-12-20T18:01:09.475Z" title="2026-12-20T18:01:09.475Z">2026-12-20 23:31:09 IST</time>
+<div class="t">Tirion usage recorded </div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:01:09.542Z" title="2026-12-20T18:01:09.542Z">2026-12-20 23:31:09 IST</time>
+<div class="t">Candidate generated <span class="badge b-ok"><i aria-hidden="true">✓</i> Candidate ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:01:14.337Z" title="2026-12-20T18:01:14.337Z">2026-12-20 23:31:14 IST</time>
+<div class="t">Regression verification completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Regression passed</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:01:28.756Z" title="2026-12-20T18:01:28.756Z">2026-12-20 23:31:28 IST</time>
+<div class="t">PR published <span class="badge b-ok"><i aria-hidden="true">✓</i> Published</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T18:01:28.779Z" title="2026-12-20T18:01:28.779Z">2026-12-20 23:31:28 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Published</span></div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T18:01:30.047Z" title="2026-12-20T18:01:30.047Z">2026-12-20 23:31:30 IST → 23:31:31 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×2 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T18:01:31.241Z" title="2026-12-20T18:01:31.241Z">2026-12-20 23:31:31 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T18:01:31.249Z" title="2026-12-20T18:01:31.249Z">2026-12-20 23:31:31 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 23:46:28 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T18:16:28.787Z" title="2026-12-20T18:16:28.787Z">2026-12-20 23:46:28 IST</time>
+<div class="t">Cycle began </div></li><li class="" data-icon="✦"><time datetime="2026-12-20T18:16:28.818Z" title="2026-12-20T18:16:28.818Z">2026-12-20 23:46:28 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:16:30.799Z" title="2026-12-20T18:16:30.799Z">2026-12-20 23:46:30 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="" data-icon="⚡"><time datetime="2026-12-20T18:16:34.569Z" title="2026-12-20T18:16:34.569Z">2026-12-20 23:46:34 IST</time>
+<div class="t">Repair started </div></li><li class="mute" data-icon="¤"><time datetime="2026-12-20T18:16:50.620Z" title="2026-12-20T18:16:50.620Z">2026-12-20 23:46:50 IST</time>
+<div class="t">Tirion usage recorded </div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:16:50.693Z" title="2026-12-20T18:16:50.693Z">2026-12-20 23:46:50 IST</time>
+<div class="t">Candidate generated <span class="badge b-ok"><i aria-hidden="true">✓</i> Candidate ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:16:55.075Z" title="2026-12-20T18:16:55.075Z">2026-12-20 23:46:55 IST</time>
+<div class="t">Regression verification completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Regression passed</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:17:09.082Z" title="2026-12-20T18:17:09.082Z">2026-12-20 23:47:09 IST</time>
+<div class="t">PR published <span class="badge b-ok"><i aria-hidden="true">✓</i> Published</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T18:17:09.104Z" title="2026-12-20T18:17:09.104Z">2026-12-20 23:47:09 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Published</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T18:17:10.431Z" title="2026-12-20T18:17:10.431Z">2026-12-20 23:47:10 IST → 23:47:13 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T18:17:13.253Z" title="2026-12-20T18:17:13.253Z">2026-12-20 23:47:13 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T18:17:13.260Z" title="2026-12-20T18:17:13.260Z">2026-12-20 23:47:13 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 00:02:09 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T18:32:09.113Z" title="2026-12-20T18:32:09.113Z">2026-12-21 00:02:09 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T18:32:09.148Z" title="2026-12-20T18:32:09.148Z">2026-12-21 00:02:09 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:32:11.948Z" title="2026-12-20T18:32:11.948Z">2026-12-21 00:02:11 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li></ol><details><summary>Show 228 more entries</summary><ol class="voyage"><li class="mute" data-icon="✦"><time datetime="2026-12-20T18:32:11.959Z" title="2026-12-20T18:32:11.959Z">2026-12-21 00:02:11 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T18:32:11.969Z" title="2026-12-20T18:32:11.969Z">2026-12-21 00:02:11 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T18:32:11.980Z" title="2026-12-20T18:32:11.980Z">2026-12-21 00:02:11 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T18:32:11.997Z" title="2026-12-20T18:32:11.997Z">2026-12-21 00:02:11 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T18:32:13.154Z" title="2026-12-20T18:32:13.154Z">2026-12-21 00:02:13 IST → 00:02:16 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T18:32:16.098Z" title="2026-12-20T18:32:16.098Z">2026-12-21 00:02:16 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T18:32:16.106Z" title="2026-12-20T18:32:16.106Z">2026-12-21 00:02:16 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 00:17:11 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T18:47:12.007Z" title="2026-12-20T18:47:12.007Z">2026-12-21 00:17:12 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T18:47:12.042Z" title="2026-12-20T18:47:12.042Z">2026-12-21 00:17:12 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T18:47:14.210Z" title="2026-12-20T18:47:14.210Z">2026-12-21 00:17:14 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T18:47:14.218Z" title="2026-12-20T18:47:14.218Z">2026-12-21 00:17:14 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T18:47:14.225Z" title="2026-12-20T18:47:14.225Z">2026-12-21 00:17:14 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T18:47:14.233Z" title="2026-12-20T18:47:14.233Z">2026-12-21 00:17:14 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T18:47:14.251Z" title="2026-12-20T18:47:14.251Z">2026-12-21 00:17:14 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T18:47:15.455Z" title="2026-12-20T18:47:15.455Z">2026-12-21 00:17:15 IST → 00:17:17 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T18:47:17.780Z" title="2026-12-20T18:47:17.780Z">2026-12-21 00:17:17 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T18:47:17.786Z" title="2026-12-20T18:47:17.786Z">2026-12-21 00:17:17 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 00:32:14 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T19:02:14.260Z" title="2026-12-20T19:02:14.260Z">2026-12-21 00:32:14 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T19:02:14.292Z" title="2026-12-20T19:02:14.292Z">2026-12-21 00:32:14 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T19:02:17.988Z" title="2026-12-20T19:02:17.988Z">2026-12-21 00:32:17 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:02:18.000Z" title="2026-12-20T19:02:18.000Z">2026-12-21 00:32:18 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:02:18.010Z" title="2026-12-20T19:02:18.010Z">2026-12-21 00:32:18 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:02:18.020Z" title="2026-12-20T19:02:18.020Z">2026-12-21 00:32:18 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T19:02:18.035Z" title="2026-12-20T19:02:18.035Z">2026-12-21 00:32:18 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T19:02:19.576Z" title="2026-12-20T19:02:19.576Z">2026-12-21 00:32:19 IST → 00:32:22 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T19:02:22.765Z" title="2026-12-20T19:02:22.765Z">2026-12-21 00:32:22 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T19:02:22.769Z" title="2026-12-20T19:02:22.769Z">2026-12-21 00:32:22 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 00:47:18 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T19:17:18.044Z" title="2026-12-20T19:17:18.044Z">2026-12-21 00:47:18 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T19:17:18.077Z" title="2026-12-20T19:17:18.077Z">2026-12-21 00:47:18 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T19:17:20.354Z" title="2026-12-20T19:17:20.354Z">2026-12-21 00:47:20 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:17:20.365Z" title="2026-12-20T19:17:20.365Z">2026-12-21 00:47:20 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:17:20.377Z" title="2026-12-20T19:17:20.377Z">2026-12-21 00:47:20 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:17:20.388Z" title="2026-12-20T19:17:20.388Z">2026-12-21 00:47:20 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T19:17:20.405Z" title="2026-12-20T19:17:20.405Z">2026-12-21 00:47:20 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T19:17:21.615Z" title="2026-12-20T19:17:21.615Z">2026-12-21 00:47:21 IST → 00:47:24 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T19:17:24.012Z" title="2026-12-20T19:17:24.012Z">2026-12-21 00:47:24 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T19:17:24.020Z" title="2026-12-20T19:17:24.020Z">2026-12-21 00:47:24 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 01:02:20 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T19:32:20.415Z" title="2026-12-20T19:32:20.415Z">2026-12-21 01:02:20 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T19:32:20.446Z" title="2026-12-20T19:32:20.446Z">2026-12-21 01:02:20 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T19:32:22.293Z" title="2026-12-20T19:32:22.293Z">2026-12-21 01:02:22 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:32:22.299Z" title="2026-12-20T19:32:22.299Z">2026-12-21 01:02:22 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:32:22.310Z" title="2026-12-20T19:32:22.310Z">2026-12-21 01:02:22 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:32:22.320Z" title="2026-12-20T19:32:22.320Z">2026-12-21 01:02:22 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T19:32:22.338Z" title="2026-12-20T19:32:22.338Z">2026-12-21 01:02:22 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T19:32:23.533Z" title="2026-12-20T19:32:23.533Z">2026-12-21 01:02:23 IST → 01:02:26 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T19:32:26.711Z" title="2026-12-20T19:32:26.711Z">2026-12-21 01:02:26 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T19:32:26.720Z" title="2026-12-20T19:32:26.720Z">2026-12-21 01:02:26 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 01:17:22 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T19:47:22.348Z" title="2026-12-20T19:47:22.348Z">2026-12-21 01:17:22 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T19:47:22.386Z" title="2026-12-20T19:47:22.386Z">2026-12-21 01:17:22 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T19:47:25.333Z" title="2026-12-20T19:47:25.333Z">2026-12-21 01:17:25 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:47:25.343Z" title="2026-12-20T19:47:25.343Z">2026-12-21 01:17:25 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:47:25.355Z" title="2026-12-20T19:47:25.355Z">2026-12-21 01:17:25 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T19:47:25.367Z" title="2026-12-20T19:47:25.367Z">2026-12-21 01:17:25 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T19:47:25.388Z" title="2026-12-20T19:47:25.388Z">2026-12-21 01:17:25 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T19:47:26.855Z" title="2026-12-20T19:47:26.855Z">2026-12-21 01:17:26 IST → 01:17:29 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T19:47:29.688Z" title="2026-12-20T19:47:29.688Z">2026-12-21 01:17:29 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T19:47:29.696Z" title="2026-12-20T19:47:29.696Z">2026-12-21 01:17:29 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 01:32:25 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T20:02:25.397Z" title="2026-12-20T20:02:25.397Z">2026-12-21 01:32:25 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T20:02:25.432Z" title="2026-12-20T20:02:25.432Z">2026-12-21 01:32:25 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T20:02:28.223Z" title="2026-12-20T20:02:28.223Z">2026-12-21 01:32:28 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:02:28.235Z" title="2026-12-20T20:02:28.235Z">2026-12-21 01:32:28 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:02:28.245Z" title="2026-12-20T20:02:28.245Z">2026-12-21 01:32:28 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:02:28.257Z" title="2026-12-20T20:02:28.257Z">2026-12-21 01:32:28 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T20:02:28.276Z" title="2026-12-20T20:02:28.276Z">2026-12-21 01:32:28 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T20:02:29.464Z" title="2026-12-20T20:02:29.464Z">2026-12-21 01:32:29 IST → 01:32:32 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T20:02:32.620Z" title="2026-12-20T20:02:32.620Z">2026-12-21 01:32:32 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T20:02:32.628Z" title="2026-12-20T20:02:32.628Z">2026-12-21 01:32:32 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 01:47:28 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T20:17:28.286Z" title="2026-12-20T20:17:28.286Z">2026-12-21 01:47:28 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T20:17:28.317Z" title="2026-12-20T20:17:28.317Z">2026-12-21 01:47:28 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T20:17:30.855Z" title="2026-12-20T20:17:30.855Z">2026-12-21 01:47:30 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:17:30.865Z" title="2026-12-20T20:17:30.865Z">2026-12-21 01:47:30 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:17:30.876Z" title="2026-12-20T20:17:30.876Z">2026-12-21 01:47:30 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:17:30.886Z" title="2026-12-20T20:17:30.886Z">2026-12-21 01:47:30 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T20:17:30.903Z" title="2026-12-20T20:17:30.903Z">2026-12-21 01:47:30 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T20:17:32.021Z" title="2026-12-20T20:17:32.021Z">2026-12-21 01:47:32 IST → 01:47:34 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T20:17:34.697Z" title="2026-12-20T20:17:34.697Z">2026-12-21 01:47:34 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T20:17:34.706Z" title="2026-12-20T20:17:34.706Z">2026-12-21 01:47:34 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 02:02:30 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T20:32:30.912Z" title="2026-12-20T20:32:30.912Z">2026-12-21 02:02:30 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T20:32:30.947Z" title="2026-12-20T20:32:30.947Z">2026-12-21 02:02:30 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T20:32:32.907Z" title="2026-12-20T20:32:32.907Z">2026-12-21 02:02:32 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:32:32.918Z" title="2026-12-20T20:32:32.918Z">2026-12-21 02:02:32 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:32:32.930Z" title="2026-12-20T20:32:32.930Z">2026-12-21 02:02:32 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:32:32.942Z" title="2026-12-20T20:32:32.942Z">2026-12-21 02:02:32 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T20:32:32.958Z" title="2026-12-20T20:32:32.958Z">2026-12-21 02:02:32 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T20:32:34.620Z" title="2026-12-20T20:32:34.620Z">2026-12-21 02:02:34 IST → 02:02:36 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T20:32:36.958Z" title="2026-12-20T20:32:36.958Z">2026-12-21 02:02:36 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T20:32:36.965Z" title="2026-12-20T20:32:36.965Z">2026-12-21 02:02:36 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 02:17:32 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T20:47:32.966Z" title="2026-12-20T20:47:32.966Z">2026-12-21 02:17:32 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T20:47:33.000Z" title="2026-12-20T20:47:33.000Z">2026-12-21 02:17:33 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T20:47:35.929Z" title="2026-12-20T20:47:35.929Z">2026-12-21 02:17:35 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:47:35.939Z" title="2026-12-20T20:47:35.939Z">2026-12-21 02:17:35 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:47:35.949Z" title="2026-12-20T20:47:35.949Z">2026-12-21 02:17:35 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T20:47:35.957Z" title="2026-12-20T20:47:35.957Z">2026-12-21 02:17:35 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T20:47:35.975Z" title="2026-12-20T20:47:35.975Z">2026-12-21 02:17:35 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T20:47:37.036Z" title="2026-12-20T20:47:37.036Z">2026-12-21 02:17:37 IST → 02:17:39 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T20:47:39.666Z" title="2026-12-20T20:47:39.666Z">2026-12-21 02:17:39 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T20:47:39.673Z" title="2026-12-20T20:47:39.673Z">2026-12-21 02:17:39 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 02:32:35 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T21:02:35.986Z" title="2026-12-20T21:02:35.986Z">2026-12-21 02:32:35 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T21:02:36.016Z" title="2026-12-20T21:02:36.016Z">2026-12-21 02:32:36 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T21:02:38.124Z" title="2026-12-20T21:02:38.124Z">2026-12-21 02:32:38 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:02:38.132Z" title="2026-12-20T21:02:38.132Z">2026-12-21 02:32:38 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:02:38.144Z" title="2026-12-20T21:02:38.144Z">2026-12-21 02:32:38 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:02:38.156Z" title="2026-12-20T21:02:38.156Z">2026-12-21 02:32:38 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T21:02:38.175Z" title="2026-12-20T21:02:38.175Z">2026-12-21 02:32:38 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T21:02:39.413Z" title="2026-12-20T21:02:39.413Z">2026-12-21 02:32:39 IST → 02:32:41 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T21:02:41.854Z" title="2026-12-20T21:02:41.854Z">2026-12-21 02:32:41 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T21:02:41.861Z" title="2026-12-20T21:02:41.861Z">2026-12-21 02:32:41 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 02:47:38 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T21:17:38.183Z" title="2026-12-20T21:17:38.183Z">2026-12-21 02:47:38 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T21:17:38.215Z" title="2026-12-20T21:17:38.215Z">2026-12-21 02:47:38 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T21:17:40.451Z" title="2026-12-20T21:17:40.451Z">2026-12-21 02:47:40 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:17:40.462Z" title="2026-12-20T21:17:40.462Z">2026-12-21 02:47:40 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:17:40.473Z" title="2026-12-20T21:17:40.473Z">2026-12-21 02:47:40 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:17:40.484Z" title="2026-12-20T21:17:40.484Z">2026-12-21 02:47:40 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T21:17:40.504Z" title="2026-12-20T21:17:40.504Z">2026-12-21 02:47:40 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T21:17:41.699Z" title="2026-12-20T21:17:41.699Z">2026-12-21 02:47:41 IST → 02:47:43 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T21:17:44.004Z" title="2026-12-20T21:17:44.004Z">2026-12-21 02:47:44 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T21:17:44.012Z" title="2026-12-20T21:17:44.012Z">2026-12-21 02:47:44 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 03:02:40 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T21:32:40.511Z" title="2026-12-20T21:32:40.511Z">2026-12-21 03:02:40 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T21:32:40.543Z" title="2026-12-20T21:32:40.543Z">2026-12-21 03:02:40 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T21:32:44.221Z" title="2026-12-20T21:32:44.221Z">2026-12-21 03:02:44 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:32:44.231Z" title="2026-12-20T21:32:44.231Z">2026-12-21 03:02:44 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:32:44.243Z" title="2026-12-20T21:32:44.243Z">2026-12-21 03:02:44 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:32:44.255Z" title="2026-12-20T21:32:44.255Z">2026-12-21 03:02:44 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T21:32:44.275Z" title="2026-12-20T21:32:44.275Z">2026-12-21 03:02:44 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T21:32:45.749Z" title="2026-12-20T21:32:45.749Z">2026-12-21 03:02:45 IST → 03:02:48 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T21:32:48.630Z" title="2026-12-20T21:32:48.630Z">2026-12-21 03:02:48 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T21:32:48.636Z" title="2026-12-20T21:32:48.636Z">2026-12-21 03:02:48 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 03:17:44 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T21:47:44.284Z" title="2026-12-20T21:47:44.284Z">2026-12-21 03:17:44 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T21:47:44.321Z" title="2026-12-20T21:47:44.321Z">2026-12-21 03:17:44 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T21:47:46.923Z" title="2026-12-20T21:47:46.923Z">2026-12-21 03:17:46 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:47:46.934Z" title="2026-12-20T21:47:46.934Z">2026-12-21 03:17:46 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:47:46.944Z" title="2026-12-20T21:47:46.944Z">2026-12-21 03:17:46 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T21:47:46.956Z" title="2026-12-20T21:47:46.956Z">2026-12-21 03:17:46 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T21:47:46.974Z" title="2026-12-20T21:47:46.974Z">2026-12-21 03:17:46 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T21:47:48.190Z" title="2026-12-20T21:47:48.190Z">2026-12-21 03:17:48 IST → 03:17:51 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T21:47:51.216Z" title="2026-12-20T21:47:51.216Z">2026-12-21 03:17:51 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T21:47:51.223Z" title="2026-12-20T21:47:51.223Z">2026-12-21 03:17:51 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 03:32:46 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T22:02:46.981Z" title="2026-12-20T22:02:46.981Z">2026-12-21 03:32:46 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T22:02:47.013Z" title="2026-12-20T22:02:47.013Z">2026-12-21 03:32:47 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T22:02:49.687Z" title="2026-12-20T22:02:49.687Z">2026-12-21 03:32:49 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:02:49.697Z" title="2026-12-20T22:02:49.697Z">2026-12-21 03:32:49 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:02:49.708Z" title="2026-12-20T22:02:49.708Z">2026-12-21 03:32:49 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:02:49.718Z" title="2026-12-20T22:02:49.718Z">2026-12-21 03:32:49 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T22:02:49.736Z" title="2026-12-20T22:02:49.736Z">2026-12-21 03:32:49 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T22:02:51.050Z" title="2026-12-20T22:02:51.050Z">2026-12-21 03:32:51 IST → 03:32:53 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T22:02:53.505Z" title="2026-12-20T22:02:53.505Z">2026-12-21 03:32:53 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T22:02:53.514Z" title="2026-12-20T22:02:53.514Z">2026-12-21 03:32:53 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 03:47:49 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T22:17:49.744Z" title="2026-12-20T22:17:49.744Z">2026-12-21 03:47:49 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T22:17:49.772Z" title="2026-12-20T22:17:49.772Z">2026-12-21 03:47:49 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T22:17:53.262Z" title="2026-12-20T22:17:53.262Z">2026-12-21 03:47:53 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:17:53.272Z" title="2026-12-20T22:17:53.272Z">2026-12-21 03:47:53 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:17:53.283Z" title="2026-12-20T22:17:53.283Z">2026-12-21 03:47:53 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:17:53.293Z" title="2026-12-20T22:17:53.293Z">2026-12-21 03:47:53 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T22:17:53.309Z" title="2026-12-20T22:17:53.309Z">2026-12-21 03:47:53 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T22:17:54.871Z" title="2026-12-20T22:17:54.871Z">2026-12-21 03:47:54 IST → 03:47:57 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T22:17:57.873Z" title="2026-12-20T22:17:57.873Z">2026-12-21 03:47:57 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T22:17:57.882Z" title="2026-12-20T22:17:57.882Z">2026-12-21 03:47:57 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 04:02:53 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T22:32:53.319Z" title="2026-12-20T22:32:53.319Z">2026-12-21 04:02:53 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T22:32:53.356Z" title="2026-12-20T22:32:53.356Z">2026-12-21 04:02:53 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T22:32:55.409Z" title="2026-12-20T22:32:55.409Z">2026-12-21 04:02:55 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:32:55.419Z" title="2026-12-20T22:32:55.419Z">2026-12-21 04:02:55 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:32:55.431Z" title="2026-12-20T22:32:55.431Z">2026-12-21 04:02:55 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:32:55.441Z" title="2026-12-20T22:32:55.441Z">2026-12-21 04:02:55 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T22:32:55.460Z" title="2026-12-20T22:32:55.460Z">2026-12-21 04:02:55 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T22:32:57.027Z" title="2026-12-20T22:32:57.027Z">2026-12-21 04:02:57 IST → 04:02:59 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T22:32:59.456Z" title="2026-12-20T22:32:59.456Z">2026-12-21 04:02:59 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T22:32:59.464Z" title="2026-12-20T22:32:59.464Z">2026-12-21 04:02:59 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 04:17:55 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T22:47:55.469Z" title="2026-12-20T22:47:55.469Z">2026-12-21 04:17:55 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T22:47:55.507Z" title="2026-12-20T22:47:55.507Z">2026-12-21 04:17:55 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T22:47:58.171Z" title="2026-12-20T22:47:58.171Z">2026-12-21 04:17:58 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:47:58.181Z" title="2026-12-20T22:47:58.181Z">2026-12-21 04:17:58 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:47:58.193Z" title="2026-12-20T22:47:58.193Z">2026-12-21 04:17:58 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T22:47:58.205Z" title="2026-12-20T22:47:58.205Z">2026-12-21 04:17:58 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T22:47:58.224Z" title="2026-12-20T22:47:58.224Z">2026-12-21 04:17:58 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T22:47:59.342Z" title="2026-12-20T22:47:59.342Z">2026-12-21 04:17:59 IST → 04:18:01 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T22:48:01.654Z" title="2026-12-20T22:48:01.654Z">2026-12-21 04:18:01 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T22:48:01.662Z" title="2026-12-20T22:48:01.662Z">2026-12-21 04:18:01 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 04:32:58 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T23:02:58.234Z" title="2026-12-20T23:02:58.234Z">2026-12-21 04:32:58 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T23:02:58.267Z" title="2026-12-20T23:02:58.267Z">2026-12-21 04:32:58 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T23:03:00.947Z" title="2026-12-20T23:03:00.947Z">2026-12-21 04:33:00 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:03:00.959Z" title="2026-12-20T23:03:00.959Z">2026-12-21 04:33:00 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:03:00.969Z" title="2026-12-20T23:03:00.969Z">2026-12-21 04:33:00 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:03:00.981Z" title="2026-12-20T23:03:00.981Z">2026-12-21 04:33:00 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T23:03:00.999Z" title="2026-12-20T23:03:00.999Z">2026-12-21 04:33:00 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T23:03:02.312Z" title="2026-12-20T23:03:02.312Z">2026-12-21 04:33:02 IST → 04:33:05 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T23:03:05.184Z" title="2026-12-20T23:03:05.184Z">2026-12-21 04:33:05 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T23:03:05.190Z" title="2026-12-20T23:03:05.190Z">2026-12-21 04:33:05 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 04:48:00 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T23:18:01.010Z" title="2026-12-20T23:18:01.010Z">2026-12-21 04:48:01 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T23:18:01.043Z" title="2026-12-20T23:18:01.043Z">2026-12-21 04:48:01 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T23:18:03.697Z" title="2026-12-20T23:18:03.697Z">2026-12-21 04:48:03 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:18:03.706Z" title="2026-12-20T23:18:03.706Z">2026-12-21 04:48:03 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:18:03.718Z" title="2026-12-20T23:18:03.718Z">2026-12-21 04:48:03 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:18:03.733Z" title="2026-12-20T23:18:03.733Z">2026-12-21 04:48:03 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T23:18:03.753Z" title="2026-12-20T23:18:03.753Z">2026-12-21 04:48:03 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T23:18:04.968Z" title="2026-12-20T23:18:04.968Z">2026-12-21 04:48:04 IST → 04:48:08 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T23:18:08.048Z" title="2026-12-20T23:18:08.048Z">2026-12-21 04:48:08 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T23:18:08.054Z" title="2026-12-20T23:18:08.054Z">2026-12-21 04:48:08 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 05:03:03 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T23:33:03.759Z" title="2026-12-20T23:33:03.759Z">2026-12-21 05:03:03 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T23:33:03.796Z" title="2026-12-20T23:33:03.796Z">2026-12-21 05:03:03 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T23:33:06.156Z" title="2026-12-20T23:33:06.156Z">2026-12-21 05:03:06 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:33:06.165Z" title="2026-12-20T23:33:06.165Z">2026-12-21 05:03:06 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:33:06.177Z" title="2026-12-20T23:33:06.177Z">2026-12-21 05:03:06 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:33:06.189Z" title="2026-12-20T23:33:06.189Z">2026-12-21 05:03:06 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T23:33:06.205Z" title="2026-12-20T23:33:06.205Z">2026-12-21 05:03:06 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T23:33:07.316Z" title="2026-12-20T23:33:07.316Z">2026-12-21 05:03:07 IST → 05:03:09 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T23:33:09.576Z" title="2026-12-20T23:33:09.576Z">2026-12-21 05:03:09 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T23:33:09.583Z" title="2026-12-20T23:33:09.583Z">2026-12-21 05:03:09 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 05:18:06 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-20T23:48:06.214Z" title="2026-12-20T23:48:06.214Z">2026-12-21 05:18:06 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-20T23:48:06.249Z" title="2026-12-20T23:48:06.249Z">2026-12-21 05:18:06 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-20T23:48:09.219Z" title="2026-12-20T23:48:09.219Z">2026-12-21 05:18:09 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:48:09.229Z" title="2026-12-20T23:48:09.229Z">2026-12-21 05:18:09 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:48:09.241Z" title="2026-12-20T23:48:09.241Z">2026-12-21 05:18:09 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-20T23:48:09.253Z" title="2026-12-20T23:48:09.253Z">2026-12-21 05:18:09 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-20T23:48:09.271Z" title="2026-12-20T23:48:09.271Z">2026-12-21 05:18:09 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T23:48:10.389Z" title="2026-12-20T23:48:10.389Z">2026-12-21 05:18:10 IST → 05:18:12 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-20T23:48:12.914Z" title="2026-12-20T23:48:12.914Z">2026-12-21 05:18:12 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-20T23:48:12.922Z" title="2026-12-20T23:48:12.922Z">2026-12-21 05:18:12 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 05:33:09 IST</div></li><li class="mute" data-icon="◎"><time datetime="2026-12-21T00:03:09.280Z" title="2026-12-21T00:03:09.280Z">2026-12-21 05:33:09 IST</time>
+<div class="t">Cycle began </div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="" data-icon="✦"><time datetime="2026-12-21T00:03:09.320Z" title="2026-12-21T00:03:09.320Z">2026-12-21 05:33:09 IST</time>
+<div class="t">History checked <span class="badge b-ok"><i aria-hidden="true">✓</i> Ready</span></div></li><li class="ok" data-icon="✦"><time datetime="2026-12-21T00:03:12.296Z" title="2026-12-21T00:03:12.296Z">2026-12-21 05:33:12 IST</time>
+<div class="t">Discovery performed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-21T00:03:12.304Z" title="2026-12-21T00:03:12.304Z">2026-12-21 05:33:12 IST</time>
+<div class="t">Repair finished <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-21T00:03:12.315Z" title="2026-12-21T00:03:12.315Z">2026-12-21 05:33:12 IST</time>
+<div class="t">Regression verification completed <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="mute" data-icon="✦"><time datetime="2026-12-21T00:03:12.325Z" title="2026-12-21T00:03:12.325Z">2026-12-21 05:33:12 IST</time>
+<div class="t">Publication step <span class="badge b-neutral"><i aria-hidden="true">–</i> Skipped</span></div></li><li class="" data-icon="■"><time datetime="2026-12-21T00:03:12.342Z" title="2026-12-21T00:03:12.342Z">2026-12-21 05:33:12 IST</time>
+<div class="t">Cycle completed <span class="badge b-ok"><i aria-hidden="true">✓</i> Planned</span></div><div class="joke" style="color:var(--muted)">Budget: attempt limit reached</div></li><li class="mute" data-icon="◉"><time datetime="2026-12-21T00:03:13.594Z" title="2026-12-21T00:03:13.594Z">2026-12-21 05:33:13 IST → 05:33:15 IST</time>
+<div class="t">GitHub Actions and SonarQube observed ×3 </div></li><li class="mute" data-icon="◉"><time datetime="2026-12-21T00:03:15.955Z" title="2026-12-21T00:03:15.955Z">2026-12-21 05:33:15 IST</time>
+<div class="t">Monitoring sweep completed </div></li><li class="mute" data-icon="…"><time datetime="2026-12-21T00:03:15.961Z" title="2026-12-21T00:03:15.961Z">2026-12-21 05:33:15 IST</time>
+<div class="t">Idle monitoring </div><div class="joke" style="color:var(--muted)">Until 05:45:28 IST</div></li><li class="ok" data-icon="⚑"><time datetime="2026-12-21T00:15:28.787Z" title="2026-12-21T00:15:28.787Z">2026-12-21 05:45:28 IST</time>
+<div class="t">Session completed </div><div class="joke" style="color:var(--muted)">Reached its scheduled deadline</div></li></ol></details>
+
+<h2 class="sec">The Captain’s ledger <span class="kanji">帳</span></h2>
+<p class="sub">Time, budget and usage. Estimated cost is an estimate, not a billed amount.</p>
+<div class="grid2"><div class="box ledger"><span class="stamp">Execution</span><dl class="kv"><dt>Configured duration</dt><dd>6 h 30 min</dd><dt>Elapsed wall-clock</dt><dd>6 h 30 min</dd><dt>Recorded work window</dt><dd>4 min 22 s</dd><dt>Scheduled idle window</dt><dd>6 h 25 min</dd><dt>Unobserved</dt><dd>0 ms</dd><dt>Session start</dt><dd>2026-12-20 23:15:28 IST</dd><dt>Session finish</dt><dd>2026-12-21 05:45:28 IST</dd><dt>Original deadline</dt><dd>2026-12-21 05:45:28 IST</dd><dt>Completed cycles</dt><dd>26</dd><dt>Recovery count</dt><dd>0</dd><dt>Delayed wake-ups</dt><dd>0</dd><dt>Max wake-up delay</dt><dd>11 ms</dd><dt>Stop reason</dt><dd>Reached its scheduled deadline</dd></dl></div>
+<div class="box ledger"><span class="stamp">AI usage</span><dl class="kv"><dt>Repair attempts authorized</dt><dd>3</dd><dt>Total tokens</dt><dd>79,467</dd><dt>Estimated cost (not billed)</dt><dd>$0.160035</dd><dt>Subscription-covered estimate</dt><dd>$0.160035</dd><dt>Token budget overshoot</dt><dd>None recorded</dd><dt>Spending overshoot</dt><dd>None recorded</dd></dl><div class="meter"><div class="lbl"><span>Attempts</span><span>3 of 3 · 100%</span></div>
+<div class="bar"><span style="width:100%"></span></div></div><div class="meter"><div class="lbl"><span>Tokens</span><span>79,467 of 120,000 · 66.2%</span></div>
+<div class="bar"><span style="width:66.2%"></span></div></div><div class="meter"><div class="lbl"><span>Estimated spend</span><span>$0.160035 of $2.00 · 8%</span></div>
+<div class="bar"><span style="width:8%"></span></div></div>
+<p class="joke" style="color:var(--muted)">Input, output and cached token splits are not carried in the sanitized report.</p></div></div>
+
+<h2 class="sec">Previous bounties — still under watch <span class="kanji">監</span></h2>
+<p class="sub">Pull requests from earlier sessions that this session only monitored. They are not counted as new.</p>
+<div class="prev"><div class="mini"><span class="free">WATCHED</span><div class="rule">PR #1</div>
+<p>State <span class="badge b-neutral"><i aria-hidden="true">○</i> Open</span><br>Actions <span class="badge b-ok"><i aria-hidden="true">✓</i> Passed</span><br>SonarQube <span class="badge b-neutral"><i aria-hidden="true">?</i> Unverified</span></p>
+<code>9d11d56</code>
+<p class="joke">Observed 2026-12-21 05:33:15 IST · 26 observations</p>
+<p><a href="https://github.com/Kianiket11/DawnPR-Sandbox/pull/1" target="_blank" rel="noopener noreferrer">View pull request #1 ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/actions/runs/50597828204" target="_blank" rel="noopener noreferrer">View GitHub Actions ↗</a> · <a href="https://sonarcloud.io/dashboard?id=Kianiket11_DawnPR-Sandbox&amp;pullRequest=1" target="_blank" rel="noopener noreferrer">View SonarQube ↗</a> · <a href="https://github.com/Kianiket11/DawnPR-Sandbox/commit/9d11d569e4f278f3ea36b7257ddb0d16aa956d48" target="_blank" rel="noopener noreferrer">View commit 9d11d56 ↗</a></p></div></div><p class="keep">// closed does not mean merged, and merged does not mean the finding is resolved on main. Main resolution: unverified.</p>
+
+<h2 class="sec">Bounties still at large <span class="kanji">残</span></h2>
+<p class="sub">Counts come from the discovery polls. They are not computed by subtracting pull requests from findings.</p>
+<div class="mini-wrap"><div class="mini"><span class="free">ELIGIBLE</span>
+<div class="rule num">1</div><p>At the latest discovery poll</p><span class="joke">// not a bug, an “eligible finding”</span></div><div class="mini"><span class="free">EXCLUDED</span>
+<div class="rule num">4</div><p>Not eligible under policy at that poll</p><span class="joke">// if (x) return a; else return a;  ← peak commitment</span></div><div class="mini"><span class="free">ALREADY ATTEMPTED</span>
+<div class="rule num">4</div><p>Excluded because history shows an earlier attempt</p><span class="joke">// trust the log, not the legend.</span></div><div class="mini"><span class="free">SELECTED THIS SESSION</span>
+<div class="rule num">4</div><p>Findings DawnPR chose to repair</p><span class="joke">// no force-push. we’re pirates, not animals.</span></div><div class="mini"><span class="free">PRS OBSERVED</span>
+<div class="rule num">3</div><p>Distinct new and historical pull requests</p><span class="joke">// check the signal flags, Captain.</span></div><div class="mini"><span class="free">BLOCKED BY POLICY</span>
+<div class="rule num">Unavailable</div><p>Not recorded in the sanitized report</p><span class="joke">// not a bug, an “eligible finding”</span></div></div>
+
+<h2 class="sec">Ship’s log <span class="kanji">記</span></h2>
+<p class="sub">26 cycles · 317 timeline events</p>
+<div class="log"><div class="box entry"><span class="who">Overnight run ID</span><p><code>3b35846d-09d2-450c-8538-94be304f5d07</code></p></div><div class="box entry"><span class="who">Baseline</span><p><code>35ae24c</code> on <code>main</code></p></div><div class="box entry"><span class="who">Final status</span><p>Reached its scheduled deadline</p></div><div class="box entry"><span class="who">Window</span><p>2026-12-20 23:15:28 IST → 2026-12-21 05:45:28 IST</p></div><div class="box entry"><span class="who">Monitoring</span><p>75 observations · 0 invalid · 0 skipped</p></div><div class="box entry"><span class="who">Recovery events</span><p>0</p></div></div><details><summary>Technical identifiers (26 cycles)</summary><div class="ids"><div><b>Cycle 1</b> · rejected<br>cycleId <code>cycle-27cda9ffe34088680886bab2bd79c50b01abfd674df425dd057e937b80b7b4e7</code><br>planning <code>plan-710439960d752d8994b1b4808863573da5cf1f3a55ebd65c8ee78a9d1de36f28</code><br>repair <code>repair-710439960d752d8994b1b4808863573da5cf1f3a55ebd65c8ee78a9d1de36f28</code><br>verification <code>verify-3f0378a17d4df641aaa455d476bd39934271e0555d68da176949a1e63c36d196</code><br>publication <code>publish-3f0378a17d4df641aaa455d476bd39934271e0555d68da176949a1e63c36d196</code></div><div><b>Cycle 2</b> · published<br>cycleId <code>cycle-fc7dc21f381c4ae322971b7b5a621f33431bd9fb6327a6959d2534254bff1087</code><br>planning <code>plan-8f7f4b3fb044fb37aa72c0d9270f220b8152ed1943abf50099f5ee5ec30124e1</code><br>repair <code>repair-8f7f4b3fb044fb37aa72c0d9270f220b8152ed1943abf50099f5ee5ec30124e1</code><br>verification <code>verify-bc386ff9d4480ae32e84646629a4be8bc7b35440ed69b3c2943af43e1af96bbb</code><br>publication <code>publish-bc386ff9d4480ae32e84646629a4be8bc7b35440ed69b3c2943af43e1af96bbb</code></div><div><b>Cycle 3</b> · published<br>cycleId <code>cycle-5e11bb69273cf363e440d8061caee93f8fe456c415e69d5a30f89f32fcf43017</code><br>planning <code>plan-d2c4dd502fef6d732d1917bc8834ddaf4505dbcfc1f704db1458e8b589efe1d6</code><br>repair <code>repair-d2c4dd502fef6d732d1917bc8834ddaf4505dbcfc1f704db1458e8b589efe1d6</code><br>verification <code>verify-114437cb526723ae81febf43268773b3674fbedca37db94a17e663b36e4ec3c6</code><br>publication <code>publish-114437cb526723ae81febf43268773b3674fbedca37db94a17e663b36e4ec3c6</code></div><div><b>Cycle 4</b> · planned<br>cycleId <code>cycle-dea2dfa0d5c7f0c8c2c160c581dd17525816cae7ce7037db6c063d420ac6bd6d</code><br>planning <code>plan-6647eb4fb4189a3fb7cd6fa509af4b082b7a5b3e2009454fd3cba17984181d80</code><br>repair <code>repair-6647eb4fb4189a3fb7cd6fa509af4b082b7a5b3e2009454fd3cba17984181d80</code><br>verification <code>verify-7470145f9cc38579e5e22671ef9edf8339fcfa90a77ce1cb831b71932bccf0ef</code><br>publication <code>publish-7470145f9cc38579e5e22671ef9edf8339fcfa90a77ce1cb831b71932bccf0ef</code></div><div><b>Cycle 5</b> · planned<br>cycleId <code>cycle-08b6221f2a1bc6b31a5ea32ca8d0ae1aea49793ef19534d3add98c0fe055c6af</code><br>planning <code>plan-0d792a4e09821e3e092b1aba24c7430966a31fbaf07122cf213bb767d3247242</code><br>repair <code>repair-0d792a4e09821e3e092b1aba24c7430966a31fbaf07122cf213bb767d3247242</code><br>verification <code>verify-3841ac3ba88923ba2c4bd7a3007b215f6e1d415f3d6a88e7241055d9947b9e80</code><br>publication <code>publish-3841ac3ba88923ba2c4bd7a3007b215f6e1d415f3d6a88e7241055d9947b9e80</code></div><div><b>Cycle 6</b> · planned<br>cycleId <code>cycle-5e74272d4cfd5ed0375df8fd378e2955962c616c4109613fd0fd62c8b374f310</code><br>planning <code>plan-6477fd0b657b7a8e440437061393bd1791ab79c096eeda80e75022b74d053086</code><br>repair <code>repair-6477fd0b657b7a8e440437061393bd1791ab79c096eeda80e75022b74d053086</code><br>verification <code>verify-2790f131d623a8060ae89be548ee15d311c1d8b5caade9801eb9d028e591de80</code><br>publication <code>publish-2790f131d623a8060ae89be548ee15d311c1d8b5caade9801eb9d028e591de80</code></div><div><b>Cycle 7</b> · planned<br>cycleId <code>cycle-3fc342b96ccb073732fafd34d3b202a7cbd7281d851f98962899bae1b7e6a340</code><br>planning <code>plan-4c499c12a68291dc9aeaafdad415246a7392f7daec328112277a3c38c8f2cd22</code><br>repair <code>repair-4c499c12a68291dc9aeaafdad415246a7392f7daec328112277a3c38c8f2cd22</code><br>verification <code>verify-aa38d17f9f14c8b04d63707620ecb891f3e807e2af2120649314edaefe5e7b61</code><br>publication <code>publish-aa38d17f9f14c8b04d63707620ecb891f3e807e2af2120649314edaefe5e7b61</code></div><div><b>Cycle 8</b> · planned<br>cycleId <code>cycle-317e566399715e7366327d230252da1a0aa31a013cc3ab31a5e170a9a999d665</code><br>planning <code>plan-1acbdf7c28d4d831e617617e563ffc1e04bf4c8ddbadad1ae570a0e47da3f096</code><br>repair <code>repair-1acbdf7c28d4d831e617617e563ffc1e04bf4c8ddbadad1ae570a0e47da3f096</code><br>verification <code>verify-fb3c969da4cd919358df0329b2291b6019e65082692622aee2c5569c4cdc7472</code><br>publication <code>publish-fb3c969da4cd919358df0329b2291b6019e65082692622aee2c5569c4cdc7472</code></div><div><b>Cycle 9</b> · planned<br>cycleId <code>cycle-aae9d785f3980f6e28ba9f7d4bfc17b99f1199ad7a1719c6ed953193151aa79e</code><br>planning <code>plan-8e1fdf5669286c421a6bc03e68f75216a49d94138b9b6c9fb3c83a6031adf377</code><br>repair <code>repair-8e1fdf5669286c421a6bc03e68f75216a49d94138b9b6c9fb3c83a6031adf377</code><br>verification <code>verify-3b3f379b6d417e14c89793ff89c31ff9a56ec225470224ef4f21adf78ca46394</code><br>publication <code>publish-3b3f379b6d417e14c89793ff89c31ff9a56ec225470224ef4f21adf78ca46394</code></div><div><b>Cycle 10</b> · planned<br>cycleId <code>cycle-4c3c83d02dced9553759b957c0f6334774593c0630bf84c6c7c6324c3b24992e</code><br>planning <code>plan-4409b06aace6544414048c8522cea89579af17297dc47773324ee3df1340c278</code><br>repair <code>repair-4409b06aace6544414048c8522cea89579af17297dc47773324ee3df1340c278</code><br>verification <code>verify-0eb19f73645ada31f1e2015523ae1f971b73ef3d0ad65866f2c5c82c7b4e7ec7</code><br>publication <code>publish-0eb19f73645ada31f1e2015523ae1f971b73ef3d0ad65866f2c5c82c7b4e7ec7</code></div><div><b>Cycle 11</b> · planned<br>cycleId <code>cycle-a761cb15b04532bb1176160610493167b2fba48b44139b5646d54541debe42b1</code><br>planning <code>plan-800831b66cda87c82e849c59ababc4a4b4a9d5ba27989064946917b284c84a58</code><br>repair <code>repair-800831b66cda87c82e849c59ababc4a4b4a9d5ba27989064946917b284c84a58</code><br>verification <code>verify-31858e9fb39a474dae6e9b2477d44721bdfb30aeb6a3606f1fbe9932530a50d3</code><br>publication <code>publish-31858e9fb39a474dae6e9b2477d44721bdfb30aeb6a3606f1fbe9932530a50d3</code></div><div><b>Cycle 12</b> · planned<br>cycleId <code>cycle-457287c90a876e113cf8ad25510be2e984581e49f4cb4b5240b33c64077b6c54</code><br>planning <code>plan-804ce4522aa7a3caa0c4893fa8aa413b7d6408e4a3b76d0ee9f500a582992dbf</code><br>repair <code>repair-804ce4522aa7a3caa0c4893fa8aa413b7d6408e4a3b76d0ee9f500a582992dbf</code><br>verification <code>verify-cf7c067af537cc3a8b79fa578476b0e03df3c13af7309553b8b6660fcbbee0bc</code><br>publication <code>publish-cf7c067af537cc3a8b79fa578476b0e03df3c13af7309553b8b6660fcbbee0bc</code></div><div><b>Cycle 13</b> · planned<br>cycleId <code>cycle-3b6228d74bce1a1a809cb30f7b4fb192e094f94eb92b7e755131320bae3758fd</code><br>planning <code>plan-0573dd976e9e873b0ed92f6a6e230ae1d108dcb83465aa131144caa18bee5219</code><br>repair <code>repair-0573dd976e9e873b0ed92f6a6e230ae1d108dcb83465aa131144caa18bee5219</code><br>verification <code>verify-3cae20a7c557c881de80be4594ba761f65d0851367e530c23218b02b0f65b9c7</code><br>publication <code>publish-3cae20a7c557c881de80be4594ba761f65d0851367e530c23218b02b0f65b9c7</code></div><div><b>Cycle 14</b> · planned<br>cycleId <code>cycle-d735c615515fa234a84f5cf5da19e0285505faab69993f78a07f49016386d293</code><br>planning <code>plan-dc86bbef46249179485a02f633135655495bc36ce8f3e36ba2d6f43aec7cb376</code><br>repair <code>repair-dc86bbef46249179485a02f633135655495bc36ce8f3e36ba2d6f43aec7cb376</code><br>verification <code>verify-30001e1db19bb629c081d99c6238c4e66148e6734c7a022f65659aed87bf2760</code><br>publication <code>publish-30001e1db19bb629c081d99c6238c4e66148e6734c7a022f65659aed87bf2760</code></div><div><b>Cycle 15</b> · planned<br>cycleId <code>cycle-6ec4166fabff97baff378909c6d0554c7253957a81e712bbe15a04de08cea166</code><br>planning <code>plan-7ee55234649f16bf8b88f8bc1f5b7d4f0f7fa4b9e9566521cd5c024505e0b009</code><br>repair <code>repair-7ee55234649f16bf8b88f8bc1f5b7d4f0f7fa4b9e9566521cd5c024505e0b009</code><br>verification <code>verify-6f7217a3f8a06f8ec512c103f360bd9a144728ca03a164f10b5e0138db6ae3aa</code><br>publication <code>publish-6f7217a3f8a06f8ec512c103f360bd9a144728ca03a164f10b5e0138db6ae3aa</code></div><div><b>Cycle 16</b> · planned<br>cycleId <code>cycle-0d0af5ea0eef5a9fef629bcff1a843812f571398610d582159c2ab86cfc60400</code><br>planning <code>plan-af6d290571205c1cb6a3300cac4ad53f9b34c123df1fb728baff3e3f6cf73985</code><br>repair <code>repair-af6d290571205c1cb6a3300cac4ad53f9b34c123df1fb728baff3e3f6cf73985</code><br>verification <code>verify-3d80e52f2f8ee4c96d2fac3d9b98123934d804efdcc0401ccd95e591fa39b9db</code><br>publication <code>publish-3d80e52f2f8ee4c96d2fac3d9b98123934d804efdcc0401ccd95e591fa39b9db</code></div><div><b>Cycle 17</b> · planned<br>cycleId <code>cycle-6818b34679f156c3fbf398724917540957e3f5e4dcdd515ffc108cf7ba900ca6</code><br>planning <code>plan-54d3377616c22103b357e80daef84450f4e744aa5d4218359c6c90216a3fdcf2</code><br>repair <code>repair-54d3377616c22103b357e80daef84450f4e744aa5d4218359c6c90216a3fdcf2</code><br>verification <code>verify-ec57f019034da4870d84e5fdf37b01e763aefb2f935a0ed9cf83b92a1f9edf96</code><br>publication <code>publish-ec57f019034da4870d84e5fdf37b01e763aefb2f935a0ed9cf83b92a1f9edf96</code></div><div><b>Cycle 18</b> · planned<br>cycleId <code>cycle-f45ed43f18e2ac5a11a79a0b61eacf4ecc36b98c126305dd453971039813923e</code><br>planning <code>plan-e1f7291bcd96312044c5cfa32bf219c4c1cef5e03dad5dce9b1a01b488948041</code><br>repair <code>repair-e1f7291bcd96312044c5cfa32bf219c4c1cef5e03dad5dce9b1a01b488948041</code><br>verification <code>verify-f99d92cb0e9d5491dc7fb9dd7d93c3897d30876effcbe8684d54c40f15bde8f5</code><br>publication <code>publish-f99d92cb0e9d5491dc7fb9dd7d93c3897d30876effcbe8684d54c40f15bde8f5</code></div><div><b>Cycle 19</b> · planned<br>cycleId <code>cycle-725f40d27ca2b31325864768695f54900ea55c4045af09812c7ba09970fcc655</code><br>planning <code>plan-1b99aaac1bd50e57716b25e3dffd3c236c9cead28857c9abf495fe49990967c7</code><br>repair <code>repair-1b99aaac1bd50e57716b25e3dffd3c236c9cead28857c9abf495fe49990967c7</code><br>verification <code>verify-90cccd2b1acb896563b611d30c5ef0fdc6a4476ec6c25cb37715098fd3141b90</code><br>publication <code>publish-90cccd2b1acb896563b611d30c5ef0fdc6a4476ec6c25cb37715098fd3141b90</code></div><div><b>Cycle 20</b> · planned<br>cycleId <code>cycle-80320b979ddc1dbf03c48ee2ca4160b7fe43d03685f8c3d68ecfd08248b11802</code><br>planning <code>plan-f2afc71b1ef15b746465f11a460d117bc6aa8f0efc56b3d23de82a5010ba16b9</code><br>repair <code>repair-f2afc71b1ef15b746465f11a460d117bc6aa8f0efc56b3d23de82a5010ba16b9</code><br>verification <code>verify-3b638e2d2ccc4d0f27864fe310dca763ed66f4c4b62c2175616e85f0dec4cc24</code><br>publication <code>publish-3b638e2d2ccc4d0f27864fe310dca763ed66f4c4b62c2175616e85f0dec4cc24</code></div><div><b>Cycle 21</b> · planned<br>cycleId <code>cycle-e2db784b229e19ae6cdb0635459b0254b8c54fd2f82f928849252d110f3e0615</code><br>planning <code>plan-93b95af243d11420d3772dfdf2d8cb0593a7c9a82618be2bc96ccd1cdf4e65dd</code><br>repair <code>repair-93b95af243d11420d3772dfdf2d8cb0593a7c9a82618be2bc96ccd1cdf4e65dd</code><br>verification <code>verify-ba69ec00bdb0eb8b61bf5965555440c4e6b37b9e8128062cfaeac83d4863beaf</code><br>publication <code>publish-ba69ec00bdb0eb8b61bf5965555440c4e6b37b9e8128062cfaeac83d4863beaf</code></div><div><b>Cycle 22</b> · planned<br>cycleId <code>cycle-689c4bb60bd9eee1642ef54262710e1f484148ae263e0270568bc8cd02e54c9e</code><br>planning <code>plan-faa4b1f7bcb13f580c8cae20beefc0effb3906642d3520f64cf558a0265c3557</code><br>repair <code>repair-faa4b1f7bcb13f580c8cae20beefc0effb3906642d3520f64cf558a0265c3557</code><br>verification <code>verify-7ca6c91a73642e19e626c58fc5562d48464179335fcc79a90b56f7fc8efdbf11</code><br>publication <code>publish-7ca6c91a73642e19e626c58fc5562d48464179335fcc79a90b56f7fc8efdbf11</code></div><div><b>Cycle 23</b> · planned<br>cycleId <code>cycle-e53de7981f7b7b6a653959ff1d85a03a66f24146b8447d9a216d4806ee0dadbe</code><br>planning <code>plan-0c6ea11206dd47006d45be0a2358bd401d39bb09d0d627afb3c5aae4f0b63e94</code><br>repair <code>repair-0c6ea11206dd47006d45be0a2358bd401d39bb09d0d627afb3c5aae4f0b63e94</code><br>verification <code>verify-7620f6d030c44f177655735ff6e121c84af5225072b06c320d87fcd30a720700</code><br>publication <code>publish-7620f6d030c44f177655735ff6e121c84af5225072b06c320d87fcd30a720700</code></div><div><b>Cycle 24</b> · planned<br>cycleId <code>cycle-67821da5a0ebbbb93f694afa2d34e6c64baff0ef83fa0d9f5fbfc121d5112862</code><br>planning <code>plan-9ba093be39717c28b7e5ea973153b1d1c052272a3c3fbeb243263da2caf88699</code><br>repair <code>repair-9ba093be39717c28b7e5ea973153b1d1c052272a3c3fbeb243263da2caf88699</code><br>verification <code>verify-4b4b46911d4fead6b9492210025f3e1c89d3f4d0b87c5b3e52da58d63f936868</code><br>publication <code>publish-4b4b46911d4fead6b9492210025f3e1c89d3f4d0b87c5b3e52da58d63f936868</code></div><div><b>Cycle 25</b> · planned<br>cycleId <code>cycle-7847c780bc6a3c9c72e6338a71a5552b02b961f812d126da7c3f4910ca32e4f8</code><br>planning <code>plan-984b53c99559559525b77c274213bea5485e6ca9a3f245b64279b74201cdf906</code><br>repair <code>repair-984b53c99559559525b77c274213bea5485e6ca9a3f245b64279b74201cdf906</code><br>verification <code>verify-b046eab229ba47fefe0cbe5cf284f9cef4f9bc59df7c3d804b1530e675c802e9</code><br>publication <code>publish-b046eab229ba47fefe0cbe5cf284f9cef4f9bc59df7c3d804b1530e675c802e9</code></div><div><b>Cycle 26</b> · planned<br>cycleId <code>cycle-16c7035c19b624e3a63962ec29fdf62808ebb3705d06794301f94c0af0cc8339</code><br>planning <code>plan-cdf5210ab8e8deb56cc9319703bccd3502e06722cd83cdb8d5fb317083aeb124</code><br>repair <code>repair-cdf5210ab8e8deb56cc9319703bccd3502e06722cd83cdb8d5fb317083aeb124</code><br>verification <code>verify-63ee83b15805899112de51ebcd45e4eca969c3342ad81d8230c8e14d3217b0da</code><br>publication <code>publish-63ee83b15805899112de51ebcd45e4eca969c3342ad81d8230c8e14d3217b0da</code></div></div></details>
+
+<section class="box jokebox" aria-live="polite">
+  <span class="stamp">Cap’n Bolt’s joke of the night</span>
+  <p id="joke" class="jtext">Why do programmers prefer dark mode? Because light attracts bugs.</p>
+  <button id="nextjoke" type="button">Another one</button>
+  <span class="joke">// jokes are decorative and say nothing about this run</span>
+</section>
+
+<footer>
+  <span>DawnPR · session 3b35846d-09d2-450c-8538-94be304f5d07 · 20 Dec 2026 · evidence complete · elapsed 6 h 30 min</span>
+  <button id="print" type="button">Print / Save PDF</button>
+  <span class="footer-note">Human review is required before merging any generated change.</span>
+</footer>
+
+</main>
+<script>
+(function(){
+  var jokes=[
+    "Why do programmers prefer dark mode? Because light attracts bugs.",
+    "A SQL query walks into a bar, walks up to two tables and asks: “Can I join you?”",
+    "There are 10 types of people: those who understand binary and those who don’t.",
+    "Why did the developer go broke? He used up all his cache.",
+    "How many programmers does it take to change a light bulb? None. That’s a hardware problem.",
+    "My code never has bugs. It just develops random features.",
+    "I’d tell you a UDP joke, but you might not get it.",
+    "“It works on my machine.” Great, we’ll ship your machine."
+  ];
+  var i=0,el=document.getElementById("joke"),btn=document.getElementById("nextjoke");
+  if(el&&btn)btn.addEventListener("click",function(){i=(i+1)%jokes.length;el.textContent=jokes[i];});
+  var p=document.getElementById("print");
+  if(p)p.addEventListener("click",function(){window.print();});
+  window.addEventListener("beforeprint",function(){
+    var d=document.querySelectorAll("details");
+    for(var k=0;k<d.length;k++)d[k].setAttribute("open","");
+  });
+})();
+</script>
+</body>
+</html>
